@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.pyc
+*.pyo
+*.pyd
+
+# Fichiers binaires de captures
+captures/*.bin
+*.bin
+*.iq
+*.raw
+*.dat
+
+# GNU Radio
+gnu_radio/__pycache__/
+python/__pycache__/
+*.grc.py
+
+# Excel temporaires
+~$*.xlsx
+*.xlsx~
+
+# Environnements virtuels
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Fichiers de log et temporaires
+*.log
+*.tmp
+*.bak
+*.backup
+*.orig
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Fichiers de configuration personnels
+*.local
+*.user

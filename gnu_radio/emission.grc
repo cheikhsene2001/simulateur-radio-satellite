@@ -96,6 +96,36 @@ blocks:
     coordinate: [696, 12.0]
     rotation: 0
     state: true
+- name: modulation_index
+  id: variable_qtgui_chooser
+  parameters:
+    comment: ''
+    gui_hint: ''
+    label: Modulation
+    label0: BPSK
+    label1: GMSK
+    label2: AFSK
+    label3: ''
+    label4: ''
+    labels: '[]'
+    num_opts: '3'
+    option0: '0'
+    option1: '1'
+    option2: '2'
+    option3: '3'
+    option4: '4'
+    options: '[0, 1, 2]'
+    orient: Qt.QVBoxLayout
+    type: int
+    value: '0'
+    widget: combo_box
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [16, 132.0]
+    rotation: 0
+    state: true
 - name: samp_rate
   id: variable
   parameters:
@@ -147,7 +177,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [432, 452.0]
+    coordinate: [400, 588.0]
     rotation: 0
     state: true
 - name: blocks_file_sink_1
@@ -165,7 +195,48 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1176, 260.0]
+    coordinate: [1312, 292.0]
+    rotation: 0
+    state: true
+- name: blocks_repeat_0
+  id: blocks_repeat
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    interp: sps
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [712, 196.0]
+    rotation: 0
+    state: true
+- name: blocks_selector_0
+  id: blocks_selector
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    enabled: 'True'
+    input_index: modulation_index
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_inputs: '3'
+    num_outputs: '1'
+    output_index: '0'
+    showports: 'True'
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [816, 316.0]
     rotation: 0
     state: true
 - name: blocks_throttle_0
@@ -184,7 +255,23 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [864, 244.0]
+    coordinate: [1080, 388.0]
+    rotation: 0
+    state: true
+- name: blocks_unpack_k_bits_bb_0
+  id: blocks_unpack_k_bits_bb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    k: '8'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [232, 228.0]
     rotation: 0
     state: true
 - name: channels_channel_model_0
@@ -205,7 +292,48 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [624, 308.0]
+    coordinate: [992, 172.0]
+    rotation: 0
+    state: true
+- name: digital_chunks_to_symbols_xx_0
+  id: digital_chunks_to_symbols_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    dimension: '1'
+    in_type: byte
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_ports: '1'
+    out_type: complex
+    symbol_table: '[-1, 1]'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [504, 184.0]
+    rotation: 0
+    state: true
+- name: digital_gfsk_mod_0
+  id: digital_gfsk_mod
+  parameters:
+    affinity: ''
+    alias: ''
+    bt: '0.35'
+    comment: ''
+    do_unpack: 'True'
+    log: 'False'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samples_per_symbol: sps
+    sensitivity: '2.0'
+    verbose: 'False'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [408, 468.0]
     rotation: 0
     state: true
 - name: digital_gmsk_mod_0
@@ -225,7 +353,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [440, 220.0]
+    coordinate: [432, 348.0]
     rotation: 0
     state: true
 - name: epy_block_0
@@ -291,7 +419,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [224, 360.0]
+    coordinate: [48, 432.0]
     rotation: 0
     state: true
 - name: qtgui_const_sink_x_0
@@ -383,7 +511,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1184, 572.0]
+    coordinate: [1320, 580.0]
     rotation: 0
     state: true
 - name: qtgui_freq_sink_x_0
@@ -464,7 +592,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1184, 404.0]
+    coordinate: [1320, 412.0]
     rotation: 0
     state: true
 - name: qtgui_time_sink_x_0
@@ -561,18 +689,25 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1176, 132.0]
+    coordinate: [1312, 124.0]
     rotation: 0
     state: true
 
 connections:
+- [blocks_repeat_0, '0', blocks_selector_0, '0']
+- [blocks_selector_0, '0', channels_channel_model_0, '0']
 - [blocks_throttle_0, '0', blocks_file_sink_1, '0']
 - [blocks_throttle_0, '0', qtgui_const_sink_x_0, '0']
 - [blocks_throttle_0, '0', qtgui_freq_sink_x_0, '0']
 - [blocks_throttle_0, '0', qtgui_time_sink_x_0, '0']
+- [blocks_unpack_k_bits_bb_0, '0', digital_chunks_to_symbols_xx_0, '0']
 - [channels_channel_model_0, '0', blocks_throttle_0, '0']
-- [digital_gmsk_mod_0, '0', channels_channel_model_0, '0']
+- [digital_chunks_to_symbols_xx_0, '0', blocks_repeat_0, '0']
+- [digital_gfsk_mod_0, '0', blocks_selector_0, '2']
+- [digital_gmsk_mod_0, '0', blocks_selector_0, '1']
 - [epy_block_0, '0', blocks_file_sink_0, '0']
+- [epy_block_0, '0', blocks_unpack_k_bits_bb_0, '0']
+- [epy_block_0, '0', digital_gfsk_mod_0, '0']
 - [epy_block_0, '0', digital_gmsk_mod_0, '0']
 
 metadata:

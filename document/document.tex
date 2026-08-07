@@ -1,0 +1,976 @@
+% ==================================================
+% DOCUMENT PRINCIPAL - SIMULATEUR AX.25
+% ==================================================
+\documentclass[a4paper,11pt]{article}
+
+% === Chargement du fichier de style ===
+\input{styles}
+
+% ==================================================
+% EN-TÊTE DU DOCUMENT
+% ==================================================
+\title{\textbf{Simulateur de Communication Descendante Satellite\\avec GNU Radio}}
+\author{Cheikh SENE\\SENSAT Sénégal}
+\date{Juin 2026}
+
+\begin{document}
+
+% ==================================================
+% PAGE DE GARDE
+% ==================================================
+\begin{titlepage}
+
+\begin{tikzpicture}[remember picture,overlay]
+    \fill[CSUMGreen]
+    (current page.north west)
+    rectangle ++(3.5,-2);
+
+    \fill[gray!20]
+    ([xshift=3.5cm]current page.north west)
+    rectangle ++(20,-2);
+\end{tikzpicture}
+
+\vspace*{1.2cm}
+
+{\Huge\bfseries SEN-ENVISAT}
+
+\vspace{1cm}
+
+\begin{center}
+    {\color{CSUMBlue}\rule{9cm}{0.5pt}}
+
+    {\fontsize{26}{30}\selectfont
+    \textcolor{CSUMGreen}{\bfseries
+    Simulateur de Communication Descendante Satellite
+    }}
+
+    \vspace{0.3cm}
+
+    {\fontsize{20}{24}\selectfont
+    \textcolor{CSUMGreen}{\bfseries
+    avec GNU Radio
+    }}
+
+    \vspace{1.5cm}
+
+    \includegraphics[width=0.5\textwidth]{img/logo_sensat.jpg}
+
+    \vspace{0.5cm}
+    {\Large \textbf{GAINDESAT-1A}}
+\end{center}
+
+\vfill
+
+\section*{Gestion de la documentation}
+
+\renewcommand{\arraystretch}{1.4}
+
+\begin{tabular}{|p{7cm}|p{9cm}|}
+    \hline
+    Auteur(s)  & Cheikh SENE \\
+    \hline
+    Email & \href{mailto:senecheikh2001@gmail.com}{senecheikh2001@gmail.com} \\
+    \hline
+    Référence & SEN-ENVISAT-SIM-001 \\
+    \hline
+    Statut &
+    Version finale $\boxtimes$
+    Brouillon $\square$
+    Revue $\square$\\
+    \hline
+    Classification &
+    Domaine public $\square$
+    Usage interne $\boxtimes$\\
+    \hline
+\end{tabular}
+\vfill
+
+\begin{center}
+    Version 1.0\\
+    Juin 2026
+\end{center}
+
+\end{titlepage}
+
+% ==================================================
+% PROPRIÉTÉ INTELLECTUELLE
+% ==================================================
+
+\section*{PROPRIÉTÉ INTELLECTUELLE}
+
+\textcopyright\ 2026 SENSAT Sénégal.
+
+Aucune partie de ce document ne peut être reproduite, stockée ou transmise sans autorisation préalable.
+
+Ce document est la propriété du projet SEN-ENVISAT et contient des informations confidentielles relatives à l'architecture logicielle du simulateur de communication satellite.
+
+\vspace{1cm}
+
+% ==================================================
+% APPROBATION
+% ==================================================
+
+\section*{APPROBATION}
+
+\renewcommand{\arraystretch}{2.2}
+
+\begin{tabularx}{\textwidth}{|l|X|X|X|}
+    \hline
+    \rowcolor{CSUMGreen}
+    & \textbf{PRÉPARÉ PAR} & \textbf{VÉRIFIÉ PAR} & \textbf{APPROUVÉ PAR} \\
+    \hline
+    Nom & Cheikh SENE &  &  \\
+    \hline
+    Fonction & Stagiaire &  & \\
+    \hline
+    Date & 01/06/2026 & & \\
+    \hline
+    Signature & \vspace{2.2cm} & \vspace{2.2cm} & \vspace{2.2cm} \\
+    \hline
+\end{tabularx}
+
+\vspace{1cm}
+
+% ==================================================
+% HISTORIQUE DES MODIFICATIONS
+% ==================================================
+
+\section*{HISTORIQUE DES MODIFICATIONS}
+
+\begin{tabularx}{\textwidth}{|c|c|X|}
+    \hline
+    \rowcolor{CSUMGreen}
+    \textbf{Version} & \textbf{Date} & \textbf{Raison de la modification} \\
+    \hline
+    1.0 & 01/06/2026 & Création initiale du document \\
+    \hline
+    1.1 & 15/07/2026 & Ajout des résultats expérimentaux \\
+    \hline
+    1.2 & 22/07/2026 & Finalisation de la documentation \\
+    \hline
+\end{tabularx}
+
+\newpage
+
+% ==================================================
+% TABLE DES MATIÈRES
+% ==================================================
+
+\tableofcontents
+
+\newpage
+
+% ==================================================
+% GLOSSAIRE
+% ==================================================
+
+\section*{Glossaire}
+
+\begin{description}[leftmargin=3cm]
+    \item[AGC] Automatic Gain Control (Contrôle de gain automatique)
+    \item[AWGN] Additive White Gaussian Noise (Bruit blanc gaussien additif)
+    \item[BER] Bit Error Rate (Taux d'erreur binaire)
+    \item[BPSK] Binary Phase Shift Keying (Modulation par déplacement de phase binaire)
+    \item[CRC] Cyclic Redundancy Check (Contrôle de redondance cyclique)
+    \item[FCS] Frame Check Sequence (Séquence de contrôle de trame)
+    \item[GMSK] Gaussian Minimum Shift Keying (Modulation par déplacement de fréquence minimale avec filtre gaussien)
+    \item[GRC] GNU Radio Companion
+    \item[LEO] Low Earth Orbit (Orbite basse)
+    \item[PID] Protocol ID (Identifiant de protocole)
+    \item[RRC] Root Raised Cosine (Filtre en racine de cosinus surélevé)
+    \item[SDR] Software Defined Radio (Radio logicielle)
+    \item[SNR] Signal-to-Noise Ratio (Rapport signal sur bruit)
+    \item[SSID] Secondary Station ID (Identifiant de station secondaire)
+\end{description}
+
+\newpage
+
+% ==================================================
+% 1. INTRODUCTION
+% ==================================================
+
+\section{Introduction}
+
+\subsection{Contexte et enjeux}
+
+Le projet SENSAT (Sénégal Spatial) marque une étape historique pour le Sénégal avec le lancement de son premier satellite, GAINDESAT-1A, en orbite basse (LEO). Initié par le Ministère de l'Enseignement Supérieur, de la Recherche et de l'Innovation (MESRI), ce projet ambitieux vise à développer des compétences locales dans le domaine spatial. Le satellite GAINDESAT-1A est un CubeSat de type 1U (10 cm × 10 cm × 10 cm) qui emporte des charges utiles pour des applications environnementales, économiques et technologiques.
+
+Le simulateur de communication descendante (downlink) présenté dans ce document s'inscrit dans la formation des ingénieurs et techniciens sénégalais à la maîtrise des liaisons radio VHF/UHF. Il permet de reproduire en laboratoire les conditions de transmission entre un satellite fictif (ou réel) et une station sol, en simulant les perturbations du canal spatial (bruit, effet Doppler, fading) et en analysant les performances du lien.
+
+\subsection{Objectifs du simulateur}
+
+Le simulateur a été conçu pour répondre aux objectifs suivants :
+
+\begin{enumerate}
+    \item \textbf{Génération de trames AX.25} : Produire des trames structurées conformes à la norme AX.25, qui est le protocole standard utilisé par les radioamateurs et les petits satellites pour la transmission de données.
+    \item \textbf{Simulation du canal spatial} : Reproduire les effets physiques du canal de transmission (bruit AWGN, effet Doppler, fading multi-trajets) pour évaluer la robustesse du système.
+    \item \textbf{Démodulation et décodage} : Extraire les données utiles à partir du signal reçu, en passant par la démodulation, la détection du flag de trame, la suppression du bit stuffing, la vérification du CRC et l'extraction des champs (destination, source, message).
+    \item \textbf{Analyse des performances} : Mesurer le taux d'erreur binaire (BER) en fonction du rapport signal sur bruit (SNR) pour évaluer la qualité de la liaison.
+    \item \textbf{Documentation reproductible} : Fournir une base de travail claire pour que d'autres développeurs puissent reprendre et enrichir le projet.
+\end{enumerate}
+
+\subsection{Technologies utilisées}
+
+Le simulateur repose sur un ensemble d'outils logiciels libres et open-source :
+
+\begin{itemize}
+    \item \textbf{GNU Radio Companion 3.10} : Environnement de développement graphique pour la radio logicielle (SDR). Il permet de construire des chaînes de traitement du signal en connectant des blocs fonctionnels.
+    \item \textbf{Python 3} : Langage de programmation utilisé pour les scripts d'analyse, d'automatisation et de décodage (notamment pour le traitement des fichiers binaires et le calcul du BER).
+    \item \textbf{RTL-SDR Blog V4} : Dongle USB compatible SDR, utilisé en option pour la réception en temps réel de signaux réels.
+    \item \textbf{VirtualBox/Ubuntu 22.04} : Environnement de développement virtuel pour garantir la reproductibilité et l'isolation du projet.
+\end{itemize}
+
+% ==================================================
+% 2. ARCHITECTURE GÉNÉRALE
+% ==================================================
+
+\section{Architecture générale du simulateur}
+
+\subsection{Vue d'ensemble}
+
+Le simulateur est organisé en trois modules principaux qui interagissent en chaîne :
+
+\begin{center}
+\begin{tikzpicture}[node distance=2cm, auto, >=stealth]
+    \node[rectangle, draw, fill=green!20, minimum width=3cm, minimum height=1cm] (source) {Émetteur AX.25};
+    \node[rectangle, draw, fill=blue!20, minimum width=3cm, minimum height=1cm, right of=source, xshift=4cm] (canal) {Canal Spatial};
+    \node[rectangle, draw, fill=red!20, minimum width=3cm, minimum height=1cm, right of=canal, xshift=4cm] (recepteur) {Récepteur GMSK};
+    
+    \draw[->, thick] (source) -- (canal) node[midway, above] {signal émis};
+    \draw[->, thick] (canal) -- (recepteur) node[midway, above] {signal reçu};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Émetteur AX.25}
+L'émetteur est responsable de la génération de la trame AX.25, de sa conversion en bits (intégrée au modulateur), de la modulation GMSK (Gaussian Minimum Shift Keying) et de l'application éventuelle des perturbations du canal (bruit, Doppler, fading). Il produit un fichier binaire \texttt{signal\_emission.bin} contenant le signal modulé au format complexe.
+
+\paragraph{Canal Spatial}
+Le canal spatial est simulé par un bloc \texttt{Channel Model} qui ajoute un bruit blanc gaussien additif (AWGN), un décalage de fréquence (effet Doppler) et un évanouissement multi-trajets (fading). Les paramètres du canal sont contrôlés par des curseurs pour permettre une analyse systématique des performances.
+
+\paragraph{Récepteur GMSK}
+Le récepteur lit le fichier \texttt{signal\_emission.bin}, le démodule en utilisant un démodulateur GMSK, et produit un fichier binaire \texttt{bits\_demod.bin} contenant les bits reçus. Un script Python (non inclus dans le flowgraph) effectue ensuite le décodage complet de la trame AX.25.
+
+\subsection{Organisation des fichiers}
+
+Le projet est structuré comme suit :
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|p{10cm}|}
+\hline
+\textbf{Fichier} & \textbf{Rôle} \\
+\hline
+\texttt{ax25\_simulator.grc} & Flowgraph de l'émetteur GMSK (génération de la trame, modulation, canal) \\
+\texttt{ax25\_reception.grc} & Flowgraph du récepteur GMSK (démodulation simple) \\
+\texttt{ax25\_analyze.py} & Script Python de décodage AX.25 (alignement, recherche du flag, CRC, extraction) \\
+\texttt{ax25\_ber\_snr.py} & Script d'automatisation pour la mesure du BER en fonction du SNR \\
+\texttt{plot\_ber\_snr.py} & Script de tracé de la courbe BER vs SNR \\
+\hline
+\end{tabular}
+\caption{Structure des fichiers du simulateur}
+\end{table}
+
+% ==================================================
+% 3. FLOWGRAPHS GNU RADIO
+% ==================================================
+
+\section{Flowgraphs GNU Radio}
+
+Le simulateur est composé de deux flowgraphs GNU Radio distincts : un émetteur et un récepteur. Cette séparation permet de tester indépendamment chaque partie de la chaîne de communication.
+
+\subsection{Flowgraph de l'émetteur}
+
+L'émetteur (figure \ref{fig:flowgraph_emetteur}) est organisé en plusieurs blocs fonctionnels :
+
+\begin{enumerate}
+    \item \textbf{Source AX.25} : Bloc Python personnalisé qui génère les trames AX.25 avec leur préambule, flags, adresses, CRC et données.
+    \item \textbf{GMSK Mod} : Module les bits en signal GMSK avec \texttt{bt=0.35}, \texttt{samples\_per\_symbol=4} et \texttt{do\_unpack=True} (conversion automatique octets $\rightarrow$ bits).
+    \item \textbf{Throttle} : Limite le débit du signal pour éviter une surcharge CPU.
+    \item \textbf{Channel Model} : Simule le canal spatial en ajoutant du bruit AWGN, un effet Doppler et du fading.
+    \item \textbf{File Sink} : Sauvegarde le signal modulé au format complexe dans le fichier \texttt{signal\_emission.bin}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{img/flowgraph_emetteur.png}
+\caption{Flowgraph GNU Radio de l'émetteur GMSK AX.25}
+\label{fig:flowgraph_emetteur}
+\end{figure}
+
+\subsection{Flowgraph du récepteur}
+
+Le récepteur (figure \ref{fig:flowgraph_recepteur}) est plus simple et se compose de trois blocs :
+
+\begin{enumerate}
+    \item \textbf{File Source} : Lit le fichier \texttt{signal\_emission.bin} généré par l'émetteur.
+    \item \textbf{GMSK Demod} : Démodule le signal GMSK pour extraire les bits. Les paramètres \texttt{gain\_mu=0.175} et \texttt{omega\_relative\_limit=0.005} ont été optimisés.
+    \item \textbf{File Sink} : Sauvegarde les bits démodulés dans le fichier \texttt{bits\_demod.bin} au format binaire.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{img/flowgraph_recepteur.png}
+\caption{Flowgraph GNU Radio du récepteur GMSK}
+\label{fig:flowgraph_recepteur}
+\end{figure}
+
+\subsection{Description des blocs GNU Radio}
+
+Le tableau \ref{tab:blocs} récapitule les blocs utilisés dans chaque flowgraph avec leur rôle et leurs paramètres clés.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|p{6cm}|}
+\hline
+\textbf{Flowgraph} & \textbf{Bloc} & \textbf{Type} & \textbf{Rôle} \\
+\hline
+Émetteur & Source AX.25 & Python Block & Génération de la trame AX.25 \\
+Émetteur & GMSK Mod & Modulators & Modulation GMSK ($bt=0.35$, $do\_unpack=True$) \\
+Émetteur & Throttle & Misc & Contrôle du débit \\
+Émetteur & Channel Model & Channel Models & AWGN + Doppler + Fading \\
+Émetteur & File Sink & File Operators & Sauvegarde du signal \\
+\hline
+Récepteur & File Source & File Operators & Lecture du signal \\
+Récepteur & GMSK Demod & Modulators & Démodulation GMSK \\
+Récepteur & File Sink & File Operators & Sauvegarde des bits \\
+\hline
+\end{tabular}
+\caption{Blocs GNU Radio utilisés dans le simulateur}
+\label{tab:blocs}
+\end{table}
+
+% ==================================================
+% 4. ÉMETTEUR GMSK
+% ==================================================
+
+\section{Émetteur GMSK}
+
+\subsection{Schéma du flowgraph émetteur}
+
+Le flowgraph de l'émetteur est organisé selon le schéma suivant :
+
+\begin{verbatim}
+Source AX.25 (Python Block)
+    ↓
+GMSK Mod (sps=4, bt=0.35, do_unpack=True)
+    ↓
+Throttle (38400 éch/s)
+    ↓
+Channel Model (AWGN + Doppler + Fading)
+    ↓
+File Sink (signal_emission.bin)
+\end{verbatim}
+
+\paragraph{Description du flux}
+Le bloc \texttt{Source AX.25} (bloc Python personnalisé) génère des octets représentant la trame AX.25 avec son préambule, ses flags, ses adresses, son CRC et ses données. Ces octets sont directement modulés en GMSK par le bloc \texttt{GMSK Mod}, qui transforme la séquence binaire en un signal complexe (I/Q). Le paramètre \texttt{do\_unpack=True} du bloc \texttt{GMSK Mod} assure la conversion automatique des octets en bits avant la modulation. Le bloc \texttt{Throttle} limite le débit pour éviter une surcharge du CPU. Le bloc \texttt{Channel Model} applique les perturbations du canal (bruit, Doppler, fading). Enfin, le signal modulé est sauvegardé dans le fichier \texttt{signal\_emission.bin}.
+
+\subsection{Paramètres de l'émetteur}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|}
+\hline
+\textbf{Paramètre} & \textbf{Valeur} & \textbf{Description} \\
+\hline
+Symbol Rate & 9600 bauds & Débit symbolique \\
+sps & 4 & Échantillons par symbole \\
+Sample Rate & 38400 Hz & Fréquence d'échantillonnage \\
+bt & 0.35 & Largeur du filtre gaussien \\
+Préambule & 24 × 0x55 & Synchronisation (192 bits) \\
+Modulation & GMSK & Gaussian Minimum Shift Keying \\
+\hline
+\end{tabular}
+\caption{Paramètres de l'émetteur GMSK}
+\label{tab:parametres_emetteur}
+\end{table}
+
+\subsection{Source AX.25 (Bloc Python)}
+
+Le bloc \texttt{epy\_block\_0} est un bloc Python personnalisé qui génère des trames AX.25 structurées. Il est conçu pour être paramétrable et autonome.
+
+\subsubsection{Fonctionnalités}
+
+\begin{itemize}
+    \item \textbf{Génération de trames AX.25} : Le bloc construit une trame complète conforme à la norme AX.25, avec un préambule de 24 octets (0x55) pour faciliter la synchronisation du récepteur.
+    \item \textbf{Calcul automatique du CRC-16/X.25} : Le CRC est calculé sur l'ensemble de la trame (hors flags) et ajouté automatiquement.
+    \item \textbf{Inversion des bits} : Les bits de chaque octet sont inversés (MSB / LSB) car GNU Radio lit les bits en LSB first (poids faible en premier) alors qu'AX.25 utilise MSB first (poids fort en premier).
+    \item \textbf{Répétition en boucle} : La trame est répétée 200 fois pour fournir un flux continu de données, ce qui facilite les tests.
+\end{itemize}
+
+\subsubsection{Structure de la trame AX.25}
+
+La trame est structurée comme suit :
+
+\[
+\underbrace{24 \times 0x55}_{\text{Préambule}}
+\underbrace{0x7E}_{\text{Flag début}}
+\underbrace{14 \text{ octets}}_{\text{Adresses (Dest + Source)}}
+\underbrace{1 \text{ octet}}_{\text{Contrôle (0x03)}}
+\underbrace{1 \text{ octet}}_{\text{PID (0xF0)}}
+\underbrace{N \text{ octets}}_{\text{Données}}
+\underbrace{2 \text{ octets}}_{\text{FCS}}
+\underbrace{0x7E}_{\text{Flag fin}}
+\]
+
+\paragraph{Préambule (24 × 0x55)} Le préambule est une séquence d'alternance de 0 et de 1 (binaire 01010101). Il permet au démodulateur de se synchroniser en fréquence et en phase avant d'attaquer la trame proprement dite. Une longueur de 24 octets (192 bits) a été choisie pour garantir une synchronisation fiable.
+
+\paragraph{Flag 0x7E} Le flag est un octet spécifique (0x7E, binaire 01111110) qui marque le début et la fin de la trame. Il est utilisé par le récepteur pour délimiter les trames.
+
+\paragraph{Adresses (Destination et Source)} Les adresses sont encodées selon la norme AX.25. Chaque adresse est composée de 6 caractères (callsign) et d'un SSID (identifiant de station secondaire). Les caractères sont décalés d'un bit vers la gauche (opération << 1) pour libérer le bit de poids faible, qui est utilisé pour indiquer la fin de la liste des adresses.
+
+\paragraph{Contrôle (0x03)} L'octet de contrôle est fixé à 0x03, qui correspond à une trame UI (Unnumbered Information). Ce type de trame est utilisé pour transmettre des données sans établissement de connexion préalable.
+
+\paragraph{PID (0xF0)} Le PID (Protocol ID) indique le protocole utilisé dans le champ de données. La valeur 0xF0 signifie "No layer 3 protocol", c'est-à-dire que les données sont brutes.
+
+\paragraph{Données} Le champ de données contient le message de l'utilisateur (par exemple "Bonjour Cheikh"). La longueur est variable.
+
+\paragraph{FCS (CRC)} Le FCS (Frame Check Sequence) est un CRC-16/X.25 calculé sur l'ensemble de la trame (hors flags). Il permet au récepteur de détecter les erreurs de transmission.
+
+\subsubsection{Paramètres configurables}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|l|}
+\hline
+\textbf{Paramètre} & \textbf{Valeur} & \textbf{Description} \\
+\hline
+Destination & CSUM & Callsign de la station sol (6 caractères max) \\
+Source & DIAMNIADIO & Callsign du satellite (6 caractères max) \\
+Message & "Bonjour Cheikh" & Texte à transmettre \\
+Préambule & 24 octets 0x55 & Synchronisation du récepteur \\
+\hline
+\end{tabular}
+\caption{Paramètres de la source AX.25}
+\end{table}
+
+\subsection{Encodage des adresses AX.25}
+
+L'encodage des adresses AX.25 suit une règle simple : chaque caractère ASCII est décalé d'un bit vers la gauche (multiplication par 2). Cela permet de libérer le bit de poids faible (LSB) qui sera utilisé pour indiquer la fin de la liste des adresses.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|}
+\hline
+\textbf{Lettre} & \textbf{ASCII (hex)} & \textbf{Encodé (<< 1)} \\
+\hline
+C & 0x43 & 0x86 \\
+S & 0x53 & 0xA6 \\
+U & 0x55 & 0xAA \\
+M & 0x4D & 0x9A \\
+\hline
+\end{tabular}
+\caption{Encodage des adresses AX.25}
+\end{table}
+
+\subsection{Modulation GMSK}
+
+La modulation GMSK (Gaussian Minimum Shift Keying) est une modulation de fréquence à phase continue, avec un filtrage gaussien pour réduire la bande passante. Elle est couramment utilisée dans les communications satellites et les systèmes GSM.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|}
+\hline
+\textbf{Paramètre} & \textbf{Valeur} \\
+\hline
+Samples per Symbol (sps) & 4 \\
+BT (Bandwidth-Time product) & 0.35 \\
+Symbol Rate & 9600 bauds \\
+Sample Rate & 38400 Hz \\
+\hline
+\end{tabular}
+\caption{Paramètres de la modulation GMSK}
+\end{table}
+
+\paragraph{Samples per Symbol (sps)} Le nombre d'échantillons par symbole est fixé à 4. Cela signifie que chaque bit est représenté par 4 échantillons. Ce choix offre un bon compromis entre la qualité du signal et la charge de calcul.
+
+\paragraph{BT (Bandwidth-Time product)} Le produit BT (0.35) contrôle la largeur du filtre gaussien. Une valeur de 0.35 est standard pour les systèmes GMSK et offre un bon compromis entre la réduction de la bande passante et l'absence d'interférence intersymbole.
+
+\paragraph{do\_unpack} Le paramètre \texttt{do\_unpack=True} indique au bloc \texttt{GMSK Mod} de convertir automatiquement les octets en bits avant la modulation. Cela évite d'ajouter un bloc \texttt{Unpack K Bits} dans le flowgraph.
+
+\subsection{Canal spatial simulé}
+
+Le bloc \texttt{Channel Model} simule les perturbations du canal spatial :
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|}
+\hline
+\textbf{Paramètre} & \textbf{Plage} & \textbf{Description} \\
+\hline
+noise\_voltage (am) & 0 - 1 & Amplitude du bruit AWGN \\
+freq\_offset (doppler) & -1000 - 1000 Hz & Effet Doppler \\
+taps & [1.0, fading\_gain] & Fading multi-trajets \\
+\hline
+\end{tabular}
+\caption{Paramètres du canal spatial}
+\end{table}
+
+\paragraph{Bruit AWGN}
+Le bruit blanc gaussien additif (AWGN) est simulé par l'ajout d'un bruit de variance \(\sigma^2\) au signal. L'amplitude du bruit est contrôlée par le paramètre \texttt{noise\_voltage} (curseur \texttt{am}). La relation avec le SNR (Rapport Signal/Bruit) est donnée par :
+\[
+\text{SNR (dB)} = -20 \times \log_{10}(\text{noise\_voltage})
+\]
+
+\paragraph{Effet Doppler}
+L'effet Doppler est simulé par un décalage de fréquence \(\Delta f\) appliqué au signal. La fréquence reçue est alors :
+\[
+f_{reçue} = f_{émise} + \Delta f
+\]
+Le paramètre \texttt{freq\_offset} (curseur \texttt{doppler}) contrôle l'amplitude du décalage (en Hz).
+
+\paragraph{Fading}
+Le fading multi-trajets est simulé par un filtre à réponse impulsionnelle finie (FIR) dont les coefficients sont donnés par \texttt{taps}. La valeur \texttt{fading\_gain} contrôle l'amplitude du trajet réfléchi.
+
+% ==================================================
+% 5. RÉCEPTEUR GMSK
+% ==================================================
+
+\section{Récepteur GMSK}
+
+\subsection{Schéma du flowgraph récepteur}
+
+Le récepteur est conçu pour être aussi simple que possible :
+
+\begin{verbatim}
+File Source (signal_emission.bin)
+    ↓
+GMSK Demod (sps=4, gain_mu=0.175)
+    ↓
+File Sink (bits_demod.bin)
+\end{verbatim}
+
+\paragraph{Description du flux}
+Le bloc \texttt{File Source} lit le fichier \texttt{signal\_emission.bin} généré par l'émetteur. Le bloc \texttt{GMSK Demod} effectue la démodulation GMSK en extrayant les bits à partir du signal complexe. Enfin, le fichier \texttt{bits\_demod.bin} contient les bits démodulés, chaque bit étant stocké sous forme d'octet (0x00 ou 0x01).
+
+\subsection{Paramètres du démodulateur GMSK}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|}
+\hline
+\textbf{Paramètre} & \textbf{Valeur} \\
+\hline
+samples\_per\_symbol & 4 (sps) \\
+gain\_mu & 0.175 \\
+omega\_relative\_limit & 0.005 \\
+freq\_error & 0.0 \\
+\hline
+\end{tabular}
+\caption{Paramètres de GMSK Demod}
+\end{table}
+
+\paragraph{samples\_per\_symbol} Doit correspondre à la valeur utilisée dans l'émetteur (4).
+
+\paragraph{gain\_mu} Contrôle la rapidité de la boucle de synchronisation. Une valeur de 0.175 est un bon compromis entre la rapidité et la stabilité.
+
+\paragraph{omega\_relative\_limit} Limite la dérive de la fréquence d'échantillonnage.
+
+\subsection{Sortie du récepteur}
+
+Le récepteur produit un fichier binaire \texttt{bits\_demod.bin} contenant les bits démodulés. Chaque octet du fichier représente un bit (0 ou 1). Le fichier a une structure simple : une séquence continue de 0x00 et 0x01.
+
+% ==================================================
+% 6. DÉCODAGE AX.25
+% ==================================================
+
+\section{Décodage AX.25 (Script Python)}
+
+Le décodage AX.25 est effectué par le script Python \texttt{ax25\_analyze.py}, qui lit le fichier \texttt{bits\_demod.bin} et extrait les trames.
+
+\subsection{Flux de décodage}
+
+Le processus de décodage suit les étapes suivantes :
+
+\begin{verbatim}
+bits_demod.bin
+    ↓
+Alignement des bits (décalage + inversion)
+    ↓
+Recherche du flag 0x7E
+    ↓
+Extraction de la trame
+    ↓
+Suppression du bit stuffing
+    ↓
+Regroupement en octets (LSB first)
+    ↓
+Vérification du CRC
+    ↓
+Extraction des champs (Destination, Source, Message)
+\end{verbatim}
+
+\paragraph{Alignement des bits}
+Le script recherche le meilleur décalage et la meilleure inversion des bits pour aligner les bits reçus avec les bits émis. Cette étape est cruciale car le démodulateur peut introduire un décalage de quelques bits.
+
+\paragraph{Recherche du flag 0x7E}
+Le flag 0x7E (binaire 01111110) est utilisé pour délimiter le début et la fin de la trame. Le script parcourt le flux de bits à la recherche de ce motif.
+
+\paragraph{Suppression du bit stuffing}
+AX.25 utilise du bit stuffing : après 5 bits consécutifs à 1, un 0 est inséré pour éviter la confusion avec le flag 0x7E. Le script retire ces 0 insérés.
+
+\paragraph{Vérification du CRC}
+Le CRC-16/X.25 est calculé sur la trame (hors flags) et comparé à la valeur reçue pour détecter les erreurs.
+
+\subsection{Fonctions principales du script}
+
+\paragraph{align\_and\_ber}
+Cette fonction aligne les bits TX et RX en testant différents décalages et inversions. Elle retourne le meilleur décalage, l'état de l'inversion, et le BER (Bit Error Rate) correspondant.
+
+\paragraph{decode\_from\_rx\_bits}
+Cette fonction décode une trame AX.25 à partir des bits reçus. Elle appelle les fonctions de recherche du flag, de suppression du bit stuffing et de vérification du CRC.
+
+\paragraph{parse\_ax25\_frame}
+Cette fonction extrait les champs de la trame (destination, source, contrôle, PID, données, FCS) et vérifie le CRC.
+
+\subsection{Résultat du décodage}
+
+Exemple de sortie du script :
+
+\begin{verbatim}
+=== Décodage AX.25 ===
+Destination : CSUM
+Source      : DIAMNIADIO
+Control     : 0x03
+PID         : 0xF0
+Info        : Bonjour Cheikh
+FCS reçu    : 0xCD66
+FCS calculé : 0xCD66
+CRC OK      : True
+\end{verbatim}
+
+% ==================================================
+% 7. MESURE DU BER VS SNR
+% ==================================================
+
+\section{Mesure du BER vs SNR}
+
+\subsection{Principe}
+
+Le script \texttt{ax25\_ber\_snr.py} automatise la mesure du BER pour différentes valeurs de SNR. Il lance l'émetteur et le récepteur pour chaque valeur de SNR, puis calcule le BER et vérifie le décodage.
+
+\subsection{Algorithme}
+
+\begin{enumerate}
+\item Pour chaque SNR (0 à 16 dB) :
+\begin{enumerate}
+\item Calculer la valeur de \texttt{noise\_voltage} correspondante : \(\sigma = 10^{-\text{SNR}/20}\)
+\item Lancer l'émetteur avec ce \texttt{noise\_voltage}
+\item Lancer le récepteur
+\item Lire les bits émis et reçus
+\item Aligner les bits et calculer le BER
+\item Vérifier le décodage AX.25 (CRC)
+\end{enumerate}
+\item Sauvegarder les résultats dans \texttt{ber\_vs\_snr.csv}
+\item Tracer la courbe BER vs SNR
+\end{enumerate}
+
+\subsection{Relation SNR / Noise Voltage}
+
+La relation entre le SNR (en dB) et l'amplitude du bruit \(\sigma\) est :
+\[
+\sigma = 10^{-\frac{\text{SNR}}{20}}
+\]
+
+\paragraph{Exemple} Pour SNR = 10 dB, \(\sigma = 10^{-0.5} \approx 0.3162\).
+
+\subsection{Résultats typiques}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|c|c|}
+\hline
+\textbf{SNR (dB)} & \textbf{Bruit (am)} & \textbf{BER} & \textbf{CRC} \\
+\hline
+0 & 1.0000 & 0.4856 & NO \\
+2 & 0.7943 & 0.3254 & NO \\
+4 & 0.6310 & 0.1875 & NO \\
+6 & 0.5012 & 0.0877 & NO \\
+8 & 0.3981 & 0.0254 & NO \\
+10 & 0.3162 & 0.0057 & OK \\
+12 & 0.2512 & 0.0003 & OK \\
+14 & 0.1995 & 0.0000 & OK \\
+16 & 0.1585 & 0.0000 & OK \\
+\hline
+\end{tabular}
+\caption{Mesures BER vs SNR}
+\end{table}
+
+% ==================================================
+% 8. RÉSULTATS EXPÉRIMENTAUX
+% ==================================================
+
+\section{Résultats expérimentaux}
+
+\subsection{Validation de l'émetteur}
+
+L'émetteur GMSK a été validé en visualisant la constellation, le spectre et la forme d'onde du signal modulé.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{img/emetteur_constellation.png}
+\caption{Constellation du signal GMSK à l'émission}
+\label{fig:emetteur_constellation}
+\end{figure}
+
+La constellation (figure \ref{fig:emetteur_constellation}) montre une rotation continue de la phase, caractéristique de la modulation GMSK.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{img/emetteur_spectre.png}
+\caption{ Spectre du signal GMSK émis}
+\label{fig:emetteur_spectre}
+\end{figure}
+
+Le spectre (figure \ref{fig:emetteur_spectre}) présente une forme en cloche typique du filtrage gaussien appliqué par la modulation GMSK.
+
+\subsection{Validation du récepteur}
+
+Le récepteur GMSK a été validé en visualisant le signal démodulé et les bits extraits.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{img/recepteur_time.png}
+\caption{Signal démodulé en sortie du récepteur GMSK}
+\label{fig:recepteur_time}
+\end{figure}
+
+Le signal démodulé (figure \ref{fig:recepteur_time}) montre une alternance de niveaux correspondant aux bits 0 et 1.
+
+\begin{figure}[H]
+\centering
+%\includegraphics[width=0.7\textwidth]{img/recepteur_bits.png}
+\caption{Bits extraits (0 et 1) avant regroupement en octets}
+\label{fig:recepteur_bits}
+\end{figure}
+
+Les bits extraits (figure \ref{fig:recepteur_bits}) sont ensuite regroupés en octets et décodés pour restituer la trame AX.25 complète.
+
+\subsection{Analyse BER}
+
+L'analyse des bits émis et reçus a donné les résultats suivants :
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|}
+\hline
+\textbf{Paramètre} & \textbf{Valeur} \\
+\hline
+TX bytes & 1 596 996 \\
+RX bits & 48 118 \\
+Bit order & big (MSB first) \\
+Inversion RX & False \\
+Décalage optimal & -1471 bits \\
+BER (fenêtre) & 0.000000 (0/28529) \\
+BER (global) & 0.018936 (939/49589) \\
+\hline
+\end{tabular}
+\caption{Résultats de l'analyse BER}
+\label{tab:ber_results}
+\end{table}
+
+Ces résultats montrent un BER de 0\% sur une fenêtre de 28 529 bits, ce qui confirme la qualité de la transmission. Le BER global de 1.89\% est dû aux bits non synchronisés en début et fin de capture.
+
+\subsection{Décodage AX.25}
+
+L'exécution du script \texttt{ax25\_analyze.py} sur les bits reçus
+a permis de retrouver la trame AX.25 originale.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{img/resultat_ax25_analyze.png}
+\caption{Résultat du décodage AX.25}
+\label{fig:decodage}
+\end{figure}
+
+\begin{verbatim}
+=== Décodage AX.25 ===
+Destination : CSUM
+Source      : DIAMNIADIO
+Control     : 0x03
+PID         : 0xF0
+Info        : Bonjour Cheikh
+FCS reçu    : 0xCD66
+FCS calculé : 0xCD66
+CRC OK      : True
+\end{verbatim}
+
+Ce résultat confirme le bon fonctionnement de la chaîne complète :
+émission \(\rightarrow\) canal \(\rightarrow\) réception \(\rightarrow\) décodage.
+
+% ==================================================
+% 9. DIFFICULTÉS RENCONTRÉES ET SOLUTIONS
+% ==================================================
+
+\section{Difficultés rencontrées et solutions}
+
+\paragraph{Ordre des bits (MSB vs LSB)}
+GNU Radio lit les bits en LSB first (poids faible en premier) alors que AX.25 utilise MSB first. La solution a été d'inverser les bits de chaque octet dans la source AX.25 avant transmission. De plus, le script de décodage teste les deux ordres possibles pour s'adapter.
+
+\paragraph{Synchronisation du récepteur}
+Le démodulateur GMSK a des difficultés à se synchroniser si le préambule est trop court. La solution a été de passer de 8 à 24 octets de préambule (0x55). Les paramètres \texttt{gain\_mu=0.175} et \texttt{omega\_relative\_limit=0.005} ont également été optimisés.
+
+\paragraph{Gestion du CRC}
+Le CRC-16/X.25 a été implémenté manuellement dans le bloc Python de la source AX.25 et dans le script de décodage. Le polynôme utilisé est 0x1021 et la valeur initiale est 0xFFFF.
+
+\paragraph{Alignement des bits}
+Un décalage de quelques bits peut empêcher la détection du flag 0x7E. La solution a été d'ajouter un script de recherche automatique du meilleur décalage (testant des décalages de -2000 à +2000 bits).
+
+\paragraph{Bit stuffing}
+Le bit stuffing (insertion d'un 0 après 5 bits consécutifs à 1) est obligatoire dans AX.25. La suppression de ces 0 insérés a été ajoutée dans le script de décodage avant le regroupement en octets.
+
+% ==================================================
+% 10. PERSPECTIVES AVEC SDR
+% ==================================================
+
+\section{Perspectives avec SDR}
+
+Le simulateur a été conçu pour être compatible avec des SDR physiques.
+
+\subsection{ADALM-PLUTO (Émission)}
+
+Le PLUTO peut être utilisé comme émetteur en remplaçant le \texttt{File Sink} par un \texttt{PLUTO SDR Sink} :
+
+\begin{verbatim}
+- name: iio_pluto_sink_0
+  id: iio_pluto_sink
+  parameters:
+    uri: 'ip:192.168.2.1'
+    frequency: '100000000'
+    samplerate: '1228800'
+    attenuation1: '10.0'
+\end{verbatim}
+
+\subsection{RTL-SDR (Réception)}
+
+Le RTL-SDR peut être utilisé comme récepteur en remplaçant le \texttt{File Source} par un \texttt{RTL-SDR Source} :
+
+\begin{verbatim}
+- name: soapy_rtlsdr_source_0
+  id: soapy_rtlsdr_source
+  parameters:
+    dev_args: 'driver=rtlsdr'
+    samp_rate: '2048000'
+    center_freq: '100000000'
+    gain: '35'
+    agc: 'True'
+\end{verbatim}
+
+% ==================================================
+% 11. PERSPECTIVES
+% ==================================================
+
+\section{Perspectives}
+
+\subsection{Améliorations à court terme}
+
+\begin{enumerate}
+    \item \textbf{Filtre RRC} : Ajouter un filtre en racine de cosinus surélevé (Root Raised Cosine) à l'émission et à la réception pour limiter la bande passante du signal.
+    \item \textbf{Synchronisation avancée} : Remplacer le démodulateur GMSK simple par une chaîne de réception complète incluant \texttt{Symbol Sync} ou \texttt{Clock Recovery} pour améliorer la robustesse.
+    \item \textbf{Interface graphique} : Développer une interface utilisateur avec Flask/FastAPI pour visualiser les performances en temps réel.
+    \item \textbf{Ajout d'autres modulations} : Étendre le simulateur à AFSK 1200 bps (modulation par déplacement de fréquence audio) et BPSK (modulation par déplacement de phase binaire).
+    \item \textbf{Traitement en temps réel} : Utiliser le RTL-SDR pour recevoir des signaux réels en direct au lieu de fichiers enregistrés.
+\end{enumerate}
+
+\subsection{Améliorations à long terme}
+
+\begin{enumerate}
+    \item \textbf{Optimisation des performances} : Réduire la charge CPU en optimisant les blocs GNU Radio.
+    \item \textbf{Tests de robustesse} : Simuler des scénarios extrêmes (bruit élevé, Doppler maximal, fading sévère) pour évaluer les limites du système.
+    \item \textbf{Intégration continue} : Automatiser les tests de régression avec GitHub Actions ou GitLab CI.
+    \item \textbf{Dockerisation} : Conteneuriser l'environnement GNU Radio pour faciliter le déploiement et la reproductibilité.
+\end{enumerate}
+
+% ==================================================
+% 12. INSTALLATION ET UTILISATION
+% ==================================================
+
+\section{Installation et utilisation}
+
+\subsection{Prérequis}
+
+\begin{itemize}
+    \item Ubuntu 22.04 LTS ou supérieur (ou toute distribution GNU/Linux compatible)
+    \item GNU Radio Companion 3.10 (ou version plus récente)
+    \item Python 3.10 ou supérieur
+    \item Bibliothèques Python : numpy, matplotlib, pandas, scipy
+\end{itemize}
+
+\subsection{Installation}
+
+\begin{verbatim}
+# Mise à jour du système
+sudo apt update && sudo apt upgrade -y
+
+# Installation de GNU Radio
+sudo apt install gnuradio gnuradio-dev -y
+
+# Installation des bibliothèques Python
+pip install numpy matplotlib pandas scipy
+
+# Clonage du projet (ou copie des fichiers)
+cd simulateur-ax25
+\end{verbatim}
+
+\subsection{Utilisation}
+
+\begin{enumerate}
+    \item Lancer l'émetteur : \texttt{gnuradio-companion ax25\_simulator.grc}
+    \item Exécuter l'émetteur pendant 5-10 secondes (bouton Run)
+    \item Lancer le récepteur : \texttt{gnuradio-companion ax25\_reception.grc}
+    \item Exécuter le récepteur pendant 5-10 secondes
+    \item Décoder : \texttt{python3 ax25\_analyze.py}
+    \item Mesurer le BER : \texttt{python3 ax25\_ber\_snr.py}
+    \item Tracer la courbe : \texttt{python3 plot\_ber\_snr.py}
+\end{enumerate}
+
+% ==================================================
+% 13. CONCLUSION
+% ==================================================
+
+\section{Conclusion}
+
+Ce simulateur de communication satellite avec GNU Radio constitue une base solide pour la maîtrise des liaisons VHF/UHF.
+
+\paragraph{Réalisations}
+Les objectifs fixés ont été atteints : l'émetteur GMSK avec source AX.25 personnalisée, le récepteur GMSK, les scripts d'analyse automatique, la mesure du BER vs SNR, et la documentation complète. Le simulateur est fonctionnel et reproductible.
+
+\paragraph{Compétences développées}
+Ce travail a permis de développer des compétences clés : la maîtrise de GNU Radio Companion, la compréhension des modulations numériques (GMSK), le traitement du signal et du DSP, l'encapsulation AX.25 et l'automatisation Python.
+
+\paragraph{Perspectives}
+Le simulateur est prêt à être utilisé comme base pour la suite du projet SEN-ENVISAT. Les améliorations proposées (filtre RRC, synchronisation avancée, interface web, autres modulations) permettront d'enrichir et de professionnaliser l'outil.
+
+% ==================================================
+% 14. RÉFÉRENCES
+% ==================================================
+
+\section{Références}
+
+\begin{enumerate}
+    \item Norme AX.25 - Link Access Protocol for Amateur Packet Radio
+    \item Documentation GNU Radio : \url{https://wiki.gnuradio.org}
+    \item "Digital Modulations using GNU Radio" - GNU Radio Wiki
+    \item "SDR for Satellite Communications" - IEEE
+    \item "GAINDESAT-1A Ground Segment Interface" - SENSAT
+\end{enumerate}
+
+% ==================================================
+% ANNEXES
+% ==================================================
+
+\appendix
+
+\section{Annexe A : Code de la source AX.25}
+\emph{Le code source de la source AX.25 est disponible dans le fichier \texttt{source\_ax25.py} joint au projet.}
+
+\section{Annexe B : Script d'analyse AX.25}
+\emph{Le script d'analyse est disponible dans le fichier \texttt{ax25\_analyze.py} joint au projet.}
+
+\section{Annexe C : Script de mesure BER}
+\emph{Le script de mesure BER est disponible dans le fichier \texttt{ax25\_ber\_snr.py} joint au projet.}
+
+% ==================================================
+% FIN DU DOCUMENT
+% ==================================================
+
+\end{document}

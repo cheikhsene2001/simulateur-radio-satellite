@@ -22,6 +22,7 @@ if __name__ == '__main__':
             print("Warning: failed to XInitThreads()")
 
 from PyQt5 import Qt
+from PyQt5.QtCore import QObject, pyqtSlot
 from gnuradio import qtgui
 from gnuradio.filter import firdes
 import sip
@@ -82,6 +83,7 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
         self.symbol_rate = symbol_rate = 9600
         self.sps = sps = 4
         self.samp_rate = samp_rate = symbol_rate*sps
+        self.modulation_index = modulation_index = 0
         self.fading_gain = fading_gain = 0
         self.doppler = doppler = 0
         self.am = am = 0
@@ -89,6 +91,22 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
         ##################################################
         # Blocks
         ##################################################
+        # Create the options list
+        self._modulation_index_options = [0, 1, 2]
+        # Create the labels list
+        self._modulation_index_labels = ['BPSK', 'GMSK', 'AFSK']
+        # Create the combo box
+        self._modulation_index_tool_bar = Qt.QToolBar(self)
+        self._modulation_index_tool_bar.addWidget(Qt.QLabel("Modulation" + ": "))
+        self._modulation_index_combo_box = Qt.QComboBox()
+        self._modulation_index_tool_bar.addWidget(self._modulation_index_combo_box)
+        for _label in self._modulation_index_labels: self._modulation_index_combo_box.addItem(_label)
+        self._modulation_index_callback = lambda i: Qt.QMetaObject.invokeMethod(self._modulation_index_combo_box, "setCurrentIndex", Qt.Q_ARG("int", self._modulation_index_options.index(i)))
+        self._modulation_index_callback(self.modulation_index)
+        self._modulation_index_combo_box.currentIndexChanged.connect(
+            lambda i: self.set_modulation_index(self._modulation_index_options[i]))
+        # Create the radio buttons
+        self.top_layout.addWidget(self._modulation_index_tool_bar)
         self._fading_gain_range = Range(0, 1, 0.01, 0, 200)
         self._fading_gain_win = RangeWidget(self._fading_gain_range, self.set_fading_gain, "Fading", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._fading_gain_win)
@@ -239,6 +257,14 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
             verbose=False,
             log=False,
             do_unpack=True)
+        self.digital_gfsk_mod_0 = digital.gfsk_mod(
+            samples_per_symbol=sps,
+            sensitivity=2.0,
+            bt=0.35,
+            verbose=False,
+            log=False,
+            do_unpack=True)
+        self.digital_chunks_to_symbols_xx_0 = digital.chunks_to_symbols_bc([-1, 1], 1)
         self.channels_channel_model_0 = channels.channel_model(
             noise_voltage=am,
             frequency_offset=doppler/samp_rate,
@@ -246,7 +272,11 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
             taps=[1.0, fading_gain],
             noise_seed=42,
             block_tags=False)
+        self.blocks_unpack_k_bits_bb_0 = blocks.unpack_k_bits_bb(8)
         self.blocks_throttle_0 = blocks.throttle(gr.sizeof_gr_complex*1, samp_rate,True)
+        self.blocks_selector_0 = blocks.selector(gr.sizeof_gr_complex*1,modulation_index,0)
+        self.blocks_selector_0.set_enabled(True)
+        self.blocks_repeat_0 = blocks.repeat(gr.sizeof_gr_complex*1, sps)
         self.blocks_file_sink_1 = blocks.file_sink(gr.sizeof_gr_complex*1, '/home/cheikh/Bureau/Stage/job/captures/signal_emission.bin', False)
         self.blocks_file_sink_1.set_unbuffered(False)
         self.blocks_file_sink_0 = blocks.file_sink(gr.sizeof_char*1, '/home/cheikh/Bureau/Stage/job/captures/bits_envoyes.bin', False)
@@ -256,13 +286,20 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
         ##################################################
         # Connections
         ##################################################
+        self.connect((self.blocks_repeat_0, 0), (self.blocks_selector_0, 0))
+        self.connect((self.blocks_selector_0, 0), (self.channels_channel_model_0, 0))
         self.connect((self.blocks_throttle_0, 0), (self.blocks_file_sink_1, 0))
         self.connect((self.blocks_throttle_0, 0), (self.qtgui_const_sink_x_0, 0))
         self.connect((self.blocks_throttle_0, 0), (self.qtgui_freq_sink_x_0, 0))
         self.connect((self.blocks_throttle_0, 0), (self.qtgui_time_sink_x_0, 0))
+        self.connect((self.blocks_unpack_k_bits_bb_0, 0), (self.digital_chunks_to_symbols_xx_0, 0))
         self.connect((self.channels_channel_model_0, 0), (self.blocks_throttle_0, 0))
-        self.connect((self.digital_gmsk_mod_0, 0), (self.channels_channel_model_0, 0))
+        self.connect((self.digital_chunks_to_symbols_xx_0, 0), (self.blocks_repeat_0, 0))
+        self.connect((self.digital_gfsk_mod_0, 0), (self.blocks_selector_0, 2))
+        self.connect((self.digital_gmsk_mod_0, 0), (self.blocks_selector_0, 1))
         self.connect((self.epy_block_0, 0), (self.blocks_file_sink_0, 0))
+        self.connect((self.epy_block_0, 0), (self.blocks_unpack_k_bits_bb_0, 0))
+        self.connect((self.epy_block_0, 0), (self.digital_gfsk_mod_0, 0))
         self.connect((self.epy_block_0, 0), (self.digital_gmsk_mod_0, 0))
 
 
@@ -289,6 +326,7 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
     def set_sps(self, sps):
         self.sps = sps
         self.set_samp_rate(self.symbol_rate*self.sps)
+        self.blocks_repeat_0.set_interpolation(self.sps)
         self.qtgui_freq_sink_x_0.set_frequency_range(0, self.symbol_rate * self.sps)
         self.qtgui_time_sink_x_0.set_samp_rate(self.symbol_rate * self.sps)
 
@@ -299,6 +337,14 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
         self.samp_rate = samp_rate
         self.blocks_throttle_0.set_sample_rate(self.samp_rate)
         self.channels_channel_model_0.set_frequency_offset(self.doppler/self.samp_rate)
+
+    def get_modulation_index(self):
+        return self.modulation_index
+
+    def set_modulation_index(self, modulation_index):
+        self.modulation_index = modulation_index
+        self._modulation_index_callback(self.modulation_index)
+        self.blocks_selector_0.set_input_index(self.modulation_index)
 
     def get_fading_gain(self):
         return self.fading_gain

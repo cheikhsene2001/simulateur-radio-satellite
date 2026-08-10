@@ -1,0 +1,3 @@
+"modulation","snr_db","noise_voltage","bit_order","shift_bits","ber_window","ber_global","frames_decoded","crc_ok","info"
+"GMSK","0","1.0","big","1","0.21384046134871162","0.2168762796139222","0","False",""
+"GMSK","10","0.31622776601683794","big","1","0.007633587786259542","0.007374754523043496","28","True","PAYS:?rythr?e|CAP:Asmara|LAT:15.3229|LON:38.9251"

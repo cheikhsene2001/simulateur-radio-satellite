@@ -54,7 +54,7 @@ blocks:
     options: '[0, 1, 2]'
     orient: Qt.QVBoxLayout
     type: int
-    value: '0'
+    value: '1'
     widget: combo_box
   states:
     bus_sink: false
@@ -99,6 +99,22 @@ blocks:
     coordinate: [384, 28.0]
     rotation: 0
     state: true
+- name: analog_quadrature_demod_cf_0
+  id: analog_quadrature_demod_cf
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    gain: '1.0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [632, 444.0]
+    rotation: 0
+    state: true
 - name: blocks_file_sink_0
   id: blocks_file_sink
   parameters:
@@ -139,6 +155,44 @@ blocks:
     coordinate: [168, 340.0]
     rotation: 0
     state: true
+- name: blocks_keep_one_in_n_0
+  id: blocks_keep_one_in_n
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    n: sps
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [912, 584.0]
+    rotation: 0
+    state: true
+- name: blocks_moving_average_xx_0
+  id: blocks_moving_average_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    length: sps
+    max_iter: '4000'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    scale: 1.0/sps
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [808, 404.0]
+    rotation: 0
+    state: true
 - name: blocks_selector_0
   id: blocks_selector
   parameters:
@@ -159,7 +213,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1064, 428.0]
+    coordinate: [1152, 508.0]
     rotation: 0
     state: true
 - name: blocks_throttle_0
@@ -223,29 +277,22 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [936, 600.0]
+    coordinate: [944, 640.0]
     rotation: 0
     state: true
-- name: digital_gmsk_demod_0
-  id: digital_gmsk_demod
+- name: digital_binary_slicer_fb_2
+  id: digital_binary_slicer_fb
   parameters:
     affinity: ''
     alias: ''
     comment: ''
-    freq_error: '0.0'
-    gain_mu: '0.175'
-    log: 'False'
     maxoutbuf: '0'
     minoutbuf: '0'
-    mu: '0.5'
-    omega_relative_limit: '0.005'
-    samples_per_symbol: sps
-    verbose: 'False'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [632, 428.0]
+    coordinate: [1000, 544.0]
     rotation: 0
     state: true
 - name: qtgui_freq_sink_x_0
@@ -562,15 +609,18 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [624, 580.0]
+    coordinate: [632, 620.0]
     rotation: 0
     state: true
 
 connections:
+- [analog_quadrature_demod_cf_0, '0', blocks_moving_average_xx_0, '0']
 - [blocks_file_source_0, '0', blocks_throttle_0, '0']
+- [blocks_keep_one_in_n_0, '0', digital_binary_slicer_fb_2, '0']
+- [blocks_moving_average_xx_0, '0', blocks_keep_one_in_n_0, '0']
 - [blocks_selector_0, '0', blocks_file_sink_0, '0']
 - [blocks_selector_0, '0', blocks_uchar_to_float_0, '0']
-- [blocks_throttle_0, '0', digital_gmsk_demod_0, '0']
+- [blocks_throttle_0, '0', analog_quadrature_demod_cf_0, '0']
 - [blocks_throttle_0, '0', qtgui_freq_sink_x_0, '0']
 - [blocks_throttle_0, '0', qtgui_time_sink_x_0, '0']
 - [blocks_throttle_0, '0', satellites_bpsk_demodulator_0, '0']
@@ -578,7 +628,7 @@ connections:
 - [blocks_uchar_to_float_0, '0', qtgui_time_sink_x_1, '0']
 - [digital_binary_slicer_fb_0, '0', blocks_selector_0, '0']
 - [digital_binary_slicer_fb_1, '0', blocks_selector_0, '2']
-- [digital_gmsk_demod_0, '0', blocks_selector_0, '1']
+- [digital_binary_slicer_fb_2, '0', blocks_selector_0, '1']
 - [satellites_bpsk_demodulator_0, '0', digital_binary_slicer_fb_0, '0']
 - [satellites_fsk_demodulator_0, '0', digital_binary_slicer_fb_1, '0']
 

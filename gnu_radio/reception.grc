@@ -170,7 +170,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [912, 584.0]
+    coordinate: [864, 544.0]
     rotation: 0
     state: true
 - name: blocks_moving_average_xx_0
@@ -190,7 +190,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [808, 404.0]
+    coordinate: [848, 420.0]
     rotation: 0
     state: true
 - name: blocks_selector_0

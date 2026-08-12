@@ -86,7 +86,7 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
         self.modulation_index = modulation_index = 1
         self.fading_gain = fading_gain = 0
         self.doppler = doppler = 0
-        self.am = am = 0.8
+        self.am = am = 0
 
         ##################################################
         # Blocks
@@ -113,7 +113,7 @@ class ax25_simulator(gr.top_block, Qt.QWidget):
         self._doppler_range = Range(-1000, 1000, 10, 0, 200)
         self._doppler_win = RangeWidget(self._doppler_range, self.set_doppler, "Decalage Doppler", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._doppler_win)
-        self._am_range = Range(0, 1, 0.01, 0.8, 200)
+        self._am_range = Range(0, 1, 0.01, 0, 200)
         self._am_win = RangeWidget(self._am_range, self.set_am, "Amplitude du bruit", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_layout.addWidget(self._am_win)
         self.qtgui_time_sink_x_0 = qtgui.time_sink_c(

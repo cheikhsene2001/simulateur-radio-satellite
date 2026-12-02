@@ -1,0 +1,260 @@
+================================================================================
+  L'INTERFACE WEB, EXPLIQUEE EN DETAIL
+  Projet SEN-ENVISAT / GAINDESAT-1A -- Cheikh SENE
+================================================================================
+
+Ce document explique l'interface web du projet (dossier webapp/) : à quoi
+elle sert, comment elle est construite, et comment la présenter.
+
+
+================================================================================
+  1. POURQUOI CETTE INTERFACE EXISTE
+================================================================================
+
+Les flowgraphs GNU Radio (emission.grc / reception.grc) restent la
+référence technique du projet -- fidèles à une vraie chaîne radio -- mais
+un test complet y prend 20 à 40 secondes (démarrage du flowgraph, attente,
+lecture des fichiers). Inadapté à une démonstration en direct où l'on veut
+changer un curseur et voir le résultat tout de suite.
+
+L'interface web répond à un besoin différent et complémentaire : tester
+UNE trame, de façon interactive, avec une réponse en moins d'une seconde.
+Elle n'a pas vocation à remplacer les flowgraphs GNU Radio -- c'est un
+second outil, plus simple, pensé uniquement pour la réactivité et la
+démonstration.
+
+Point à assumer si on vous pose la question en réunion : l'interface ne
+boucle pas sur tous les pays de la base (contrairement au flowgraph
+d'émission, qui simule un flux télémétrique continu sur 54 pays) -- elle
+teste une trame à la fois, ce qui est exactement son rôle (interactif),
+pas une lacune.
+
+
+================================================================================
+  2. ARCHITECTURE GENERALE
+================================================================================
+
+  Navigateur                    Backend (FastAPI)
+  -----------                   -----------------
+  frontend/                     backend/main.py
+  index.html                    (routes API REST)
+  style.css        <--HTTP-->        |
+  app.js  (fetch)                    v
+                               backend/dsp/
+                               moteur de simulation NumPy pur
+                               (independant de GNU Radio)
+
+
+  webapp/
+    backend/
+      main.py           API FastAPI (les 9 routes, voir section 4)
+      schemas.py        Modeles de requete/reponse (Pydantic)
+      dsp/
+        ax25.py          Construction et decodage de trame AX.25
+        modulation.py    Modulateurs/demodulateurs BPSK, GMSK, AFSK
+        channel.py       Canal AWGN + Doppler + fading
+        metrics.py       Calcul du BER
+        engine.py        Assemble tout + balayage Monte-Carlo (BER/PER)
+        countries.py     Lecture de coordonnees_afrique.csv (53 pays)
+    frontend/
+      index.html         Structure de la page
+      style.css          Thème sombre "console technique" (voir section 5)
+      app.js             Logique : appels API + dessin des graphiques
+
+POURQUOI UN MOTEUR NUMPY SEPARE DE GNU RADIO
+----------------------------------------------
+Le dossier dsp/ REECRIT en Python pur (NumPy) la modulation, le canal et
+la démodulation -- il ne lance jamais un flowgraph GNU Radio en coulisses.
+Deux raisons :
+  - Vitesse : un flowgraph GNU Radio met 20 à 40 secondes par test, le
+    moteur NumPy répond en moins d'une seconde -- indispensable pour une
+    interface où l'utilisateur bouge un curseur et attend un résultat
+    immédiat.
+  - Simplicité et fiabilité : pas de threads GNU Radio, pas de blocs
+    Selector avec leurs pièges de construction, pas de boucle de
+    récupération d'horloge fragile (voir le bug GMSK du flowgraph natif,
+    document explication_flowgraphs.txt) -- le moteur NumPy échantillonne
+    à rythme fixe, sans poursuite d'horloge, exactement le principe qui a
+    justement résolu le bug GMSK côté GNU Radio.
+
+Les deux outils partagent la MEME logique de trame AX.25 (encodage des
+callsigns, calcul du CRC-16) -- copiée à l'identique dans dsp/ax25.py --
+pour garantir des résultats cohérents entre GNU Radio et l'interface web.
+
+
+================================================================================
+  3. LE MOTEUR DE SIMULATION (backend/dsp/)
+================================================================================
+
+3.1) ax25.py -- construction et décodage de trame
+----------------------------------------------------
+  build_frame(dest, src, message)
+    Encode les callsigns (6 caractères max, décalés d'un bit), assemble
+    Destination + Source + Contrôle (0x03) + PID (0xF0) + Message, calcule
+    le CRC-16/X.25, entoure le tout de flags 0x7E. Identique en logique au
+    bloc Python du flowgraph GNU Radio.
+
+  find_and_decode_frames(data)
+    Cherche tous les flags 0x7E dans un flux d'octets, extrait chaque
+    trame délimitée, décode les champs, vérifie le CRC. Utilisée à la fois
+    pour analyser le résultat d'une simulation ET pour décoder une trame
+    importée manuellement (section 4.4).
+
+3.2) modulation.py -- BPSK / GMSK / AFSK en NumPy pur
+--------------------------------------------------------
+  BPSK  : mappe chaque bit sur -1 ou +1, répété sur "sps" échantillons
+          (impulsions rectangulaires, comme la voie BPSK du flowgraph).
+  GMSK  : filtre gaussien (bt=0.35) puis intégration de phase -- modulation
+          de fréquence à enveloppe constante.
+  AFSK  : même principe que GMSK avec un filtre gaussien plus large
+          (bt=0.6), déviation de fréquence réglable en Hz.
+
+  Démodulation : discriminateur de fréquence (différence de phase entre
+  échantillons consécutifs) puis moyenne sur "sps" échantillons -- AUCUNE
+  boucle de récupération d'horloge, par choix : le canal simulé n'introduit
+  aucun décalage temporel fractionnaire, donc rester synchrone est
+  automatique. C'est exactement ce principe qui a permis de corriger le
+  bug de décrochage rencontré sur le flowgraph GNU Radio natif.
+
+3.3) channel.py -- canal spatial simulé
+-------------------------------------------
+  Ajoute du bruit gaussien (calculé à partir du SNR en dB demandé), un
+  décalage de fréquence (effet Doppler), et un évanouissement simple
+  (fading) -- même principe que channels_channel_model du flowgraph GNU
+  Radio, réimplémenté en NumPy.
+
+3.4) metrics.py -- calcul du BER
+-------------------------------------
+  Compare bit à bit le flux émis et le flux reçu, retourne le taux
+  d'erreur, le nombre d'erreurs et le nombre de bits comparés.
+
+3.5) engine.py -- assemblage complet
+-----------------------------------------
+  run_simulation(...)
+    Construit la trame -> module -> ajoute le canal -> démodule -> calcule
+    le BER -> décode les trames -> renvoie tout (bits, signal IQ, trames
+    décodées, métriques) en une seule fois.
+
+  run_monte_carlo(...)
+    Répète run_simulation() plusieurs fois (paramètre "essais") pour
+    chaque valeur de SNR d'une plage donnée, calcule le BER moyen et le
+    PER (Packet Error Rate = proportion d'essais où aucune trame valide
+    n'a été décodée). Utilisé pour le balayage comparatif des 3 modulations
+    (section 4.4).
+
+3.6) countries.py -- base de coordonnées
+---------------------------------------------
+  Lit coordonnees_afrique.csv (53 pays : nom, capitale, latitude,
+  longitude) et formate chaque entrée en message AX.25 :
+  "PAYS:<nom>|CAP:<capitale>|LAT:<lat>|LON:<lon>", exactement le même
+  format que le bloc Python du flowgraph d'émission GNU Radio.
+
+
+================================================================================
+  4. L'API (backend/main.py) -- 9 routes
+================================================================================
+
+  GET  /api/health                 Vérifie que le serveur répond
+  GET  /api/countries               Renvoie les 53 pays (pour le menu déroulant)
+  POST /api/simulate                Lance UNE simulation complète, renvoie
+                                     bits, trames décodées, BER, données de
+                                     constellation/spectre/signal temporel
+  POST /api/simulate/iq             Comme ci-dessus mais renvoie directement
+                                     le fichier .iq (signal complexe brut)
+                                     à télécharger
+  POST /api/frame/build             Construit une trame AX.25, renvoie son
+                                     hexadécimal (sans modulation)
+  POST /api/frame/build/download    Comme ci-dessus, renvoie un fichier
+                                     .bin téléchargeable
+  POST /api/frame/decode            Décode une trame fournie en hexadécimal
+                                     (indépendamment de toute simulation) --
+                                     sert à l'import de trames externes
+  POST /api/sweep                   Balayage Monte-Carlo BER/PER sur une
+                                     plage de SNR, pour UNE modulation
+  POST /api/sweep/compare           Même chose mais pour les 3 modulations
+                                     simultanément (courbes comparatives)
+
+Documentation interactive auto-générée par FastAPI : http://localhost:8000/docs
+(utile pour montrer que l'API est propre et testable indépendamment du
+frontend, si la question se pose en réunion).
+
+
+================================================================================
+  5. L'INTERFACE (frontend/) -- ce que voit l'utilisateur
+================================================================================
+
+Esthétique volontairement sobre et technique (fond sombre, police
+monospace pour les données, pas de fioritures) -- pensée pour ressembler à
+un vrai outil radio/labo, pas à une interface générique.
+
+5.1) Colonne de gauche -- configuration
+--------------------------------------------
+  - Trame AX.25 : champs Destination / Source / Message, avec un menu
+    déroulant "Pays" qui préremplit le message au format PAYS:...|CAP:...
+    depuis la base de 53 pays (section 3.6).
+  - Modulation : 3 boutons (BPSK / GMSK / AFSK).
+  - Canal spatial : curseurs SNR, décalage Doppler, fading -- avec valeur
+    affichée en direct.
+  - Actions : "Lancer la simulation" et "Exporter le signal IQ (.iq)".
+
+5.2) Zone centrale -- résultats
+-------------------------------------
+  - 3 graphiques tracés en Canvas HTML natif (aucune librairie externe) :
+    constellation, spectre (FFT), signal temporel I/Q.
+  - Console de décodage : affiche les champs décodés de la trame
+    (destination, source, message, CRC valide ou non) dans un style
+    terminal, avec BER/erreurs/bits comparés à côté.
+  - Trame brute -- export : la trame construite affichée en hexadécimal,
+    avec boutons "Copier" et "Télécharger .bin".
+  - Trame brute -- import/décodage : zone pour coller un hexadécimal ou
+    charger un fichier binaire, décodé indépendamment de toute simulation.
+  - Balayage BER/PER vs SNR : lance une comparaison des 3 modulations sur
+    une plage de SNR réglable, trace les 3 courbes en échelle
+    logarithmique.
+
+5.3) Réactivité
+--------------------
+  Chaque action (bouger un curseur, changer de modulation, cliquer
+  "Lancer la simulation") déclenche un appel à l'API et un réaffichage en
+  moins d'une seconde -- c'est la démonstration la plus parlante à faire
+  en réunion : changer le SNR en direct et montrer le BER/la constellation
+  qui réagissent immédiatement.
+
+
+================================================================================
+  6. COMMENT LA LANCER
+================================================================================
+
+  cd /home/cheikh/Bureau/Stage/job/webapp/backend
+  /usr/bin/python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  Puis ouvrir http://localhost:8000 dans le navigateur DE LA MEME MACHINE
+  (VM) -- pas besoin de configurer quoi que ce soit côté réseau pour une
+  présentation locale.
+
+
+================================================================================
+  7. SCRIPT DE DEMONSTRATION SUGGERE (2-3 minutes)
+================================================================================
+
+  1. Ouvrir la page -- montrer que tout se charge instantanément.
+  2. Choisir un pays dans le menu déroulant -- montrer que le message se
+     remplit automatiquement au bon format.
+  3. Cliquer "Lancer la simulation" (SNR par défaut, ~12 dB) -- montrer la
+     constellation, le spectre, et la console de décodage avec CRC valide.
+  4. Baisser le curseur SNR en direct -- montrer le BER qui augmente et,
+     à un SNR assez bas, le CRC qui devient invalide (dégradation
+     visible et compréhensible pour l'auditoire).
+  5. Changer de modulation (BPSK -> GMSK -> AFSK) au même SNR -- montrer
+     que la constellation change de forme et que le comportement diffère.
+  6. Cliquer "Lancer le balayage" -- montrer les 3 courbes BER vs SNR se
+     tracer, et commenter : "c'est cette même mesure qui nous a permis de
+     détecter puis corriger le bug GMSK du flowgraph GNU Radio".
+  7. (Optionnel) Exporter une trame en hexadécimal, la coller dans la zone
+     d'import, cliquer "Décoder" -- montrer le cycle complet
+     construction -> export -> réimport -> décodage.
+
+
+================================================================================
+FIN DU DOCUMENT
+================================================================================

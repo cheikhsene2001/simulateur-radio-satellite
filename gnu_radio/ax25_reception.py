@@ -22,9 +22,12 @@ if __name__ == '__main__':
             print("Warning: failed to XInitThreads()")
 
 from PyQt5 import Qt
+from PyQt5.QtCore import QObject, pyqtSlot
 from gnuradio import qtgui
 from gnuradio.filter import firdes
 import sip
+from gnuradio import analog
+import math
 from gnuradio import blocks
 import pmt
 from gnuradio import digital
@@ -35,6 +38,7 @@ import signal
 from argparse import ArgumentParser
 from gnuradio.eng_arg import eng_float, intx
 from gnuradio import eng_notation
+import satellites.components.demodulators
 
 
 
@@ -79,10 +83,29 @@ class ax25_reception(gr.top_block, Qt.QWidget):
         self.symbol_rate = symbol_rate = 9600
         self.sps = sps = 4
         self.samp_rate = samp_rate = symbol_rate*sps
+        self.modulation_index = modulation_index = 1
 
         ##################################################
         # Blocks
         ##################################################
+        # Create the options list
+        self._modulation_index_options = [0, 1, 2]
+        # Create the labels list
+        self._modulation_index_labels = ['BPSK', 'GMSK', 'AFSK']
+        # Create the combo box
+        self._modulation_index_tool_bar = Qt.QToolBar(self)
+        self._modulation_index_tool_bar.addWidget(Qt.QLabel("Modulation reçue" + ": "))
+        self._modulation_index_combo_box = Qt.QComboBox()
+        self._modulation_index_tool_bar.addWidget(self._modulation_index_combo_box)
+        for _label in self._modulation_index_labels: self._modulation_index_combo_box.addItem(_label)
+        self._modulation_index_callback = lambda i: Qt.QMetaObject.invokeMethod(self._modulation_index_combo_box, "setCurrentIndex", Qt.Q_ARG("int", self._modulation_index_options.index(i)))
+        self._modulation_index_callback(self.modulation_index)
+        self._modulation_index_combo_box.currentIndexChanged.connect(
+            lambda i: self.set_modulation_index(self._modulation_index_options[i]))
+        # Create the radio buttons
+        self.top_layout.addWidget(self._modulation_index_tool_bar)
+        self.satellites_fsk_demodulator_0 = satellites.components.demodulators.fsk_demodulator(baudrate = symbol_rate, samp_rate = samp_rate, iq = True, subaudio = False, options="--deviation 12223")
+        self.satellites_bpsk_demodulator_0 = satellites.components.demodulators.bpsk_demodulator(baudrate = symbol_rate, samp_rate = samp_rate, f_offset = 0, differential = False, manchester = False, iq = True, options="")
         self.qtgui_time_sink_x_1 = qtgui.time_sink_f(
             1024, #size
             samp_rate, #samp_rate
@@ -224,31 +247,42 @@ class ax25_reception(gr.top_block, Qt.QWidget):
 
         self._qtgui_freq_sink_x_0_win = sip.wrapinstance(self.qtgui_freq_sink_x_0.qwidget(), Qt.QWidget)
         self.top_layout.addWidget(self._qtgui_freq_sink_x_0_win)
-        self.digital_gmsk_demod_0 = digital.gmsk_demod(
-            samples_per_symbol=sps,
-            gain_mu=0.175,
-            mu=0.5,
-            omega_relative_limit=0.005,
-            freq_error=0.0,
-            verbose=False,log=False)
+        self.digital_binary_slicer_fb_2 = digital.binary_slicer_fb()
+        self.digital_binary_slicer_fb_1 = digital.binary_slicer_fb()
+        self.digital_binary_slicer_fb_0 = digital.binary_slicer_fb()
         self.blocks_uchar_to_float_0 = blocks.uchar_to_float()
         self.blocks_throttle_0 = blocks.throttle(gr.sizeof_gr_complex*1, samp_rate,True)
+        self.blocks_selector_0 = blocks.selector(gr.sizeof_char*1,modulation_index,0)
+        self.blocks_selector_0.set_enabled(True)
+        self.blocks_moving_average_xx_0 = blocks.moving_average_ff(sps, 1.0/sps, 4000, 1)
+        self.blocks_keep_one_in_n_0 = blocks.keep_one_in_n(gr.sizeof_float*1, sps)
         self.blocks_file_source_0 = blocks.file_source(gr.sizeof_gr_complex*1, '/home/cheikh/Bureau/Stage/job/captures/signal_emission.bin', True, 0, 0)
         self.blocks_file_source_0.set_begin_tag(pmt.PMT_NIL)
         self.blocks_file_sink_0 = blocks.file_sink(gr.sizeof_char*1, '/home/cheikh/Bureau/Stage/job/captures/bits_demod.bin', False)
         self.blocks_file_sink_0.set_unbuffered(False)
+        self.analog_quadrature_demod_cf_0 = analog.quadrature_demod_cf(1.0)
 
 
         ##################################################
         # Connections
         ##################################################
+        self.connect((self.analog_quadrature_demod_cf_0, 0), (self.blocks_moving_average_xx_0, 0))
         self.connect((self.blocks_file_source_0, 0), (self.blocks_throttle_0, 0))
-        self.connect((self.blocks_throttle_0, 0), (self.digital_gmsk_demod_0, 0))
+        self.connect((self.blocks_keep_one_in_n_0, 0), (self.digital_binary_slicer_fb_2, 0))
+        self.connect((self.blocks_moving_average_xx_0, 0), (self.blocks_keep_one_in_n_0, 0))
+        self.connect((self.blocks_selector_0, 0), (self.blocks_file_sink_0, 0))
+        self.connect((self.blocks_selector_0, 0), (self.blocks_uchar_to_float_0, 0))
+        self.connect((self.blocks_throttle_0, 0), (self.analog_quadrature_demod_cf_0, 0))
         self.connect((self.blocks_throttle_0, 0), (self.qtgui_freq_sink_x_0, 0))
         self.connect((self.blocks_throttle_0, 0), (self.qtgui_time_sink_x_0, 0))
+        self.connect((self.blocks_throttle_0, 0), (self.satellites_bpsk_demodulator_0, 0))
+        self.connect((self.blocks_throttle_0, 0), (self.satellites_fsk_demodulator_0, 0))
         self.connect((self.blocks_uchar_to_float_0, 0), (self.qtgui_time_sink_x_1, 0))
-        self.connect((self.digital_gmsk_demod_0, 0), (self.blocks_file_sink_0, 0))
-        self.connect((self.digital_gmsk_demod_0, 0), (self.blocks_uchar_to_float_0, 0))
+        self.connect((self.digital_binary_slicer_fb_0, 0), (self.blocks_selector_0, 0))
+        self.connect((self.digital_binary_slicer_fb_1, 0), (self.blocks_selector_0, 2))
+        self.connect((self.digital_binary_slicer_fb_2, 0), (self.blocks_selector_0, 1))
+        self.connect((self.satellites_bpsk_demodulator_0, 0), (self.digital_binary_slicer_fb_0, 0))
+        self.connect((self.satellites_fsk_demodulator_0, 0), (self.digital_binary_slicer_fb_1, 0))
 
 
     def closeEvent(self, event):
@@ -272,6 +306,8 @@ class ax25_reception(gr.top_block, Qt.QWidget):
     def set_sps(self, sps):
         self.sps = sps
         self.set_samp_rate(self.symbol_rate*self.sps)
+        self.blocks_keep_one_in_n_0.set_n(self.sps)
+        self.blocks_moving_average_xx_0.set_length_and_scale(self.sps, 1.0/self.sps)
 
     def get_samp_rate(self):
         return self.samp_rate
@@ -282,6 +318,14 @@ class ax25_reception(gr.top_block, Qt.QWidget):
         self.qtgui_freq_sink_x_0.set_frequency_range(0, self.samp_rate)
         self.qtgui_time_sink_x_0.set_samp_rate(self.samp_rate)
         self.qtgui_time_sink_x_1.set_samp_rate(self.samp_rate)
+
+    def get_modulation_index(self):
+        return self.modulation_index
+
+    def set_modulation_index(self, modulation_index):
+        self.modulation_index = modulation_index
+        self._modulation_index_callback(self.modulation_index)
+        self.blocks_selector_0.set_input_index(self.modulation_index)
 
 
 

@@ -1,0 +1,512 @@
+================================================================================
+  LES DEUX FLOWGRAPHS GNU RADIO, EXPLIQUES EN DETAIL
+  Projet SEN-ENVISAT / GAINDESAT-1A -- Cheikh SENE
+================================================================================
+
+Ce document explique bloc par bloc les deux flowgraphs GNU Radio du projet :
+
+  1. gnu_radio/emission.grc   -- construit et transmet le signal (le satellite)
+  2. gnu_radio/reception.grc  -- reçoit et décode le signal (la station sol)
+
+Les deux partagent une même variable de synchronisation, modulation_index
+(0 = BPSK, 1 = GMSK, 2 = AFSK), qui doit être réglée à la MEME valeur des
+deux côtés pour que la démodulation fonctionne : le récepteur ne devine
+jamais la modulation utilisée, on la lui indique.
+
+
+================================================================================
+  PARTIE 1 -- LE FLOWGRAPH D'EMISSION (emission.grc)
+================================================================================
+
+ROLE GENERAL
+------------
+Ce flowgraph joue le rôle du satellite. Il fabrique un message (une trame
+AX.25), le transforme en onde radio selon la modulation choisie, simule ce
+que cette onde subit en traversant l'espace, et enregistre le résultat dans
+un fichier -- comme si un vrai récepteur avait capté ce signal.
+
+VUE D'ENSEMBLE DU FLUX
+-----------------------
+
+  epy_block_0 (Source AX.25)
+        |
+        |  (octets de la trame, diffuses vers les 3 chaines)
+        |
+   +----+----------------------+----------------------+
+   |                            |                       |
+   v                            v                       v
+[BPSK]                       [GMSK]                  [AFSK]
+Unpack K Bits (K=8)     digital_gmsk_mod         digital_gfsk_mod
+  -> Chunks to Symbols     sps=4, bt=0.35           sps=4, bt=0.35
+  -> Repeat (sps)          do_unpack=True           sensitivity=2.0
+   |                            |                       |
+   +----------------------------+----------------------+
+                                 |
+                                 v
+                  blocks_selector_0 (input_index = modulation_index)
+                     3 entrees (BPSK=0, GMSK=1, AFSK=2), 1 sortie
+                                 |
+                                 v
+                  channels_channel_model_0
+                  (bruit AWGN + Doppler + fading)
+                                 |
+                                 v
+                       blocks_throttle_0
+                     (cadence a samp_rate = 38400 Hz)
+                                 |
+                    +------------+------------+
+                    |                          |
+                    v                          v
+       blocks_file_sink_1               visualisations
+       -> signal_emission.bin           (constellation, spectre,
+       (signal IQ complexe final)        signal temporel)
+
+  (en parallele, des le depart) :
+  epy_block_0 -> blocks_file_sink_0 -> bits_envoyes.bin
+  (copie brute des octets de la trame, AVANT modulation -- sert de
+   reference "verite terrain" pour calculer le BER plus tard)
+
+
+DETAIL DE CHAQUE BLOC
+----------------------
+
+1) epy_block_0 -- "Source AX.25"  (bloc Python personnalise)
+   ---------------------------------------------------------
+   C'est le seul bloc "fait maison" du flowgraph. Il ne lit aucune entree ;
+   il genere directement un flux d'octets (out_sig=[np.uint8]) qui represente
+   des trames AX.25 completes, mises bout a bout et repetees en boucle.
+
+   Ce qu'il fait, dans l'ordre :
+
+   a. Charge coordonnees_afrique.csv (54 pays africains : nom, capitale,
+      latitude, longitude). Si le fichier est introuvable, il retombe sur
+      un message de secours ("MSG|Bonjour Cheikh").
+
+   b. Pour chaque pays, construit un message texte :
+        PAYS:<nom>|CAP:<capitale>|LAT:<latitude>|LON:<longitude>
+      Exemple : PAYS:Algérie|CAP:Alger|LAT:36.7538|LON:3.0588
+
+   c. Encode chaque message dans une trame AX.25 complete :
+
+        24 x 0x55        Préambule (alternance 0101...) -- laisse le temps
+                          au récepteur de se synchroniser avant la vraie
+                          donnée. 24 octets (192 bits) au lieu des 8 par
+                          défaut : nécessaire pour une synchronisation fiable.
+        0x7E              Flag de début (motif fixe 01111110)
+        7 octets          Adresse destination (callsign "CSUM" + SSID),
+                          chaque caractère décalé d'un bit vers la gauche
+        7 octets          Adresse source (callsign "DIAMNIADIO" -> tronqué
+                          à 6 caractères = "DIAMNI" + SSID, avec le bit de
+                          poids faible à 1 pour marquer la fin de la liste
+                          d'adresses)
+        0x03              Contrôle (trame UI -- Unnumbered Information,
+                          pas de connexion préalable requise)
+        0xF0              PID (Protocol ID = "pas de protocole de couche 3")
+        N octets          Champ Info (le message PAYS:...|CAP:...)
+        2 octets          FCS -- CRC-16/X.25 calculé sur toute la trame
+                          (polynôme 0x1021, valeur initiale 0xFFFF),
+                          permet au récepteur de détecter une erreur
+        0x7E              Flag de fin
+
+   d. Inverse l'ordre des bits de chaque octet (MSB<->LSB). Nécessaire car
+      GNU Radio manipule les bits en "LSB first" alors que la norme AX.25
+      les définit en "MSB first" -- sans cette inversion, rien ne se
+      décoderait correctement à la réception.
+
+   e. Répète l'ensemble des trames (54 pays) 20 fois, avec un silence
+      (0xFF x 30) entre chaque trame, pour fournir un flux continu
+      exploitable sur plusieurs secondes de simulation.
+
+   Le résultat (~130 000 octets pour l'ensemble) est stocké une fois en
+   mémoire (self.data) puis rejoué en boucle par work(), octet par octet,
+   à chaque appel du planificateur GNU Radio.
+
+
+2) La voie BPSK -- construite "à la main"
+   ----------------------------------------
+   Contrairement à GMSK et AFSK, la BPSK n'utilise PAS un bloc modulateur
+   tout fait GNU Radio. Elle est construite à partir de 3 blocs primitifs,
+   volontairement, pour deux raisons : obtenir une constellation à 2 points
+   nets (pédagogique) et éviter le filtrage RRC (impulsions rectangulaires,
+   plus simple à raisonner) :
+
+     blocks_unpack_k_bits_bb_0  (K = 8)
+       Sépare chaque octet de la trame en 8 bits individuels (0 ou 1).
+       Équivalent de ce que font en interne les blocs gmsk_mod/gfsk_mod
+       avec leur option do_unpack=True.
+
+     digital_chunks_to_symbols_xx_0
+       symbol_table = [-1, 1], dimension = 1, in_type = byte, out_type = complex
+       Convertit chaque bit en un symbole complexe : bit 0 -> -1+0j,
+       bit 1 -> +1+0j. C'est le coeur de la BPSK (Binary Phase Shift Keying) :
+       deux phases opposées représentent les deux valeurs binaires.
+
+     blocks_repeat_0  (interpolation = sps = 4)
+       Répète chaque symbole 4 fois de suite (maintien de la valeur,
+       "zero-order hold"). C'est une mise en forme RECTANGULAIRE : pas de
+       filtrage, donc un spectre plus large qu'avec un filtre RRC, mais une
+       constellation qui reste exactement sur les 2 points -1 et +1 (pas de
+       flou de transition), ce qui est plus lisible pour comprendre le
+       principe.
+
+   Sortie : signal complexe à 4 échantillons/symbole, injecté dans le
+   sélecteur en entrée 0.
+
+
+3) La voie GMSK -- digital_gmsk_mod_0
+   ------------------------------------
+   Bloc GNU Radio natif "GMSK Mod" (Gaussian Minimum Shift Keying).
+   Paramètres : samples_per_symbol = sps (4), bt = 0.35, do_unpack = True.
+
+   GMSK est une modulation de fréquence à phase continue (enveloppe
+   constante -- l'amplitude ne varie jamais, seule la phase tourne). Le
+   paramètre bt=0.35 contrôle un filtre gaussien appliqué avant la
+   modulation de fréquence, qui adoucit les transitions et réduit
+   l'occupation spectrale (compromis standard, utilisé aussi en GSM).
+   C'est la modulation de référence du projet : c'est celle qui a le plus
+   servi de base aux tout premiers tests du simulateur.
+
+   Sortie injectée dans le sélecteur, entrée 1.
+
+
+4) La voie AFSK -- digital_gfsk_mod_0 (approximation assumée)
+   -------------------------------------------------------------
+   GNU Radio ne propose pas de bloc "AFSK" natif. Une vraie AFSK (norme
+   Bell 202, utilisée historiquement en paquet radio amateur) module des
+   TONS AUDIO (1200 Hz / 2200 Hz) sur une porteuse FM -- une chaîne à deux
+   étages plus complexe.
+
+   Par simplification assumée, l'AFSK du projet est approximée par un
+   "GFSK Mod" directement en bande de base :
+   samples_per_symbol = sps (4), bt = 0.35, sensitivity = 2.0, do_unpack = True.
+
+   GFSK est, comme GMSK, une FSK (Frequency Shift Keying) filtrée par un
+   gaussien, mais avec un paramètre sensitivity réglable qui contrôle la
+   déviation de fréquence (contrairement à GMSK où l'indice de modulation
+   est fixé à 0.5). Avec sensitivity=2.0, la déviation obtenue est :
+
+     déviation (Hz) = sensitivity x samp_rate / (2 x pi)
+                     = 2.0 x 38400 / 6.283 =~ 12 223 Hz
+
+   Une déviation nettement plus large que celle de GMSK -- ce qui donne à
+   l'AFSK un spectre visuellement plus étalé, cohérent avec l'idée d'une
+   FSK "plus simple, moins optimisée en bande passante". Limite documentée :
+   ce n'est pas la vraie AFSK Bell 202, seulement une approximation FSK.
+
+   Sortie injectée dans le sélecteur, entrée 2.
+
+
+5) blocks_selector_0 -- le sélecteur de modulation
+   --------------------------------------------------
+   Paramètres : num_inputs=3, num_outputs=1, input_index=modulation_index,
+   output_index=0, type=complex.
+
+   Ne laisse passer QUE l'entrée dont l'indice correspond à modulation_index
+   (0=BPSK, 1=GMSK, 2=AFSK) ; les deux autres entrées sont consommées et
+   jetées en silence (comportement documenté du bloc blocks.selector).
+
+   POINT TECHNIQUE IMPORTANT découvert pendant le développement : le
+   constructeur Python réel de ce bloc est
+       blocks.selector(item_size, input_index, output_index)
+   -- PAS blocks.selector(item_size, num_inputs, num_outputs) comme on
+   pourrait le croire en lisant les paramètres GRC. Le nombre réel de
+   ports (ninputs) n'est résolu qu'AU DEMARRAGE du flowgraph (tb.start()),
+   pas à la construction de l'objet. Conséquence concrète : appeler
+   set_modulation_index(...) AVANT tb.start() provoque l'erreur
+   "input_index must be < ninputs". Il faut toujours faire :
+       tb.start()
+       tb.set_modulation_index(idx)   # seulement APRES start()
+   Ce piège a été identifié en testant un mini-flowgraph isolé.
+
+
+6) channels_channel_model_0 -- le canal spatial simulé
+   -------------------------------------------------------
+   Paramètres : noise_voltage=am, freq_offset=doppler/samp_rate,
+   taps=[1.0, fading_gain], seed=42, epsilon=1.0.
+
+   - noise_voltage (curseur "am", 0 à 1) : ajoute un bruit blanc gaussien
+     (AWGN) directement sur le signal. Relation avec le SNR :
+        SNR (dB) = -20 x log10(noise_voltage)
+   - freq_offset (curseur "doppler", -1000 à +1000 Hz) : décale la
+     fréquence du signal, simulant l'effet Doppler dû à la vitesse
+     relative du satellite.
+   - taps=[1.0, fading_gain] : filtre à 2 coefficients simulant un
+     évanouissement multi-trajets (un trajet direct d'amplitude 1, un
+     trajet réfléchi d'amplitude fading_gain).
+   - seed=42 : graine fixe pour la reproductibilité des tests (mais le
+     bruit réel dépend aussi du nombre d'échantillons traités, donc deux
+     exécutions ne sont pas rigoureusement identiques en pratique).
+
+
+7) blocks_throttle_0
+   -------------------
+   Limite le débit de traitement à samp_rate (38400 éch/s) pour éviter que
+   le flowgraph ne consomme 100% du CPU inutilement (il n'y a pas de
+   matériel radio réel qui impose ce rythme, donc il faut le simuler).
+
+
+8) Les sorties
+   -------------
+   - blocks_file_sink_0 -> bits_envoyes.bin : copie brute des octets sortis
+     de epy_block_0, AVANT toute modulation. Sert de référence pour
+     comparer bit à bit avec ce qui sera démodulé côté réception (calcul
+     du BER).
+   - blocks_file_sink_1 -> signal_emission.bin : signal complexe final
+     (après sélecteur + canal + throttle), au format complex64. C'est ce
+     fichier que lira le flowgraph de réception.
+   - qtgui_const_sink_x_0 / qtgui_freq_sink_x_0 / qtgui_time_sink_x_0 :
+     visualisations en direct (constellation, spectre FFT, signal temporel
+     I/Q) affichées dans l'interface GNU Radio Companion pendant
+     l'exécution -- pas de rôle fonctionnel, uniquement pour observer le
+     signal.
+
+
+================================================================================
+  PARTIE 2 -- LE FLOWGRAPH DE RECEPTION (reception.grc)
+================================================================================
+
+ROLE GENERAL
+------------
+Ce flowgraph joue le rôle de la station sol. Il relit le fichier
+signal_emission.bin (comme si une antenne venait de le capter), le
+démodule en essayant les trois méthodes en parallèle, et ne conserve que
+celle qui correspond à la modulation réellement utilisée à l'émission.
+
+VUE D'ENSEMBLE DU FLUX
+-----------------------
+
+   blocks_file_source_0 (signal_emission.bin, repeat=True)
+                 |
+                 v
+       blocks_throttle_0 (cadence a samp_rate)
+                 |
+    +------------+-------------------------------+
+    |                     |                        |
+    v                     v                        v
+[BPSK]                [GMSK]                    [AFSK]
+satellites_          analog_quadrature_        satellites_
+bpsk_demodulator      demod_cf (gain=1.0)       fsk_demodulator
+(FLL+AGC+Costas)          |                     (AGC+Gardner,
+    |                 blocks_moving_             deviation=12223Hz)
+    v                 average_xx                     |
+digital_               (length=sps,                  v
+binary_slicer_fb        scale=1/sps)          digital_
+    |                       |                 binary_slicer_fb
+    |                       v                       |
+    |                 blocks_keep_             (voir note ci-dessous
+    |                 one_in_n (n=sps)           sur les indices)
+    |                       |
+    |                       v
+    |                 digital_
+    |                 binary_slicer_fb
+    |                       |
+    +-----------+-----------+-----------------------+
+                |
+                v
+   blocks_selector_0 (input_index = modulation_index)
+      entree 0 = BPSK, entree 1 = GMSK, entree 2 = AFSK
+                |
+    +-----------+-----------+
+    |                       |
+    v                       v
+blocks_file_sink_0      blocks_uchar_to_float_0
+-> bits_demod.bin       -> visualisation (bits demodules)
+
+
+DETAIL DE CHAQUE BLOC
+----------------------
+
+1) blocks_file_source_0
+   -----------------------
+   Relit signal_emission.bin (format complex64), en boucle (repeat=True)
+   si le fichier est plus court que la durée d'exécution demandée.
+
+
+2) blocks_throttle_0
+   -------------------
+   Même rôle qu'à l'émission : cadence le flux à samp_rate pour un
+   fonctionnement temps réel réaliste.
+
+
+3) La voie BPSK -- satellites_bpsk_demodulator_0
+   ---------------------------------------------
+   Module du package gr-satellites (Daniel Estévez), référence dans la
+   communauté radioamateur satellite -- réutilisé plutôt que réinventé.
+
+   Paramètres : baudrate=symbol_rate (9600), samp_rate=samp_rate (38400),
+   f_offset=0, differential=False, manchester=False, iq=True.
+
+   En interne, ce bloc combine plusieurs étages professionnels :
+     - un filtre passe-bas + décimation (adapté à la bande utile)
+     - un AGC (contrôle de gain automatique) : normalise l'amplitude
+     - une FLL (boucle à verrouillage de fréquence) : corrige un éventuel
+       décalage de fréquence (utile en présence de Doppler)
+     - un filtre adapté RRC + recouvrement d'horloge par filtre polyphase
+       (PFB Matched Filter) : réaligne le rythme symbole
+     - une boucle de Costas : corrige la phase porteuse résiduelle
+   Sortie : symboles "soft" (float, amplitude ~1), pas encore des bits durs.
+
+
+4) La voie GMSK -- chaîne "à période fixe" (voir aussi la note historique
+   plus bas)
+   ------------------------------------------------------------------------
+   Contrairement à BPSK et AFSK, la voie GMSK N'UTILISE PAS le bloc natif
+   "GMSK Demod" de GNU Radio. Elle est construite à partir de 3 blocs
+   primitifs, sans aucune boucle de récupération d'horloge :
+
+     analog_quadrature_demod_cf_0   (gain = 1.0)
+       Discriminateur FM : calcule la fréquence instantanée du signal
+       (différence de phase entre deux échantillons consécutifs). C'est
+       l'opération de base pour démoduler n'importe quelle FSK/GMSK.
+
+     blocks_moving_average_xx_0   (length = sps, scale = 1.0/sps)
+       Moyenne glissante sur une fenêtre d'un symbole (4 échantillons) :
+       intègre l'énergie du symbole, ce qui atténue le bruit résiduel.
+
+     blocks_keep_one_in_n_0   (n = sps)
+       Ne conserve qu'un échantillon sur 4 (un par symbole), TOUJOURS A LA
+       MEME PHASE FIXE -- sans aucun ajustement/poursuite.
+
+     digital_binary_slicer_fb_2
+       Seuille le résultat (positif -> 1, négatif -> 0) pour obtenir des
+       bits durs.
+
+   POURQUOI CETTE CONSTRUCTION INHABITUELLE -- l'histoire du bug GMSK :
+
+   À l'origine, cette voie utilisait le bloc natif "GMSK Demod"
+   (digital.gmsk_demod), qui embarque une boucle de récupération d'horloge
+   Mueller & Muller (paramètres gain_mu, omega_relative_limit). Ce bloc
+   décodait parfaitement sur un canal sans bruit, mais échouait TOTALEMENT
+   (BER ~40%, 0 trame valide) dès qu'un bruit AWGN était présent -- y
+   compris à 16 dB de SNR, où la liaison aurait dû être quasi sans erreur.
+   Comportement binaire (parfait ou cassé), pas de dégradation progressive.
+
+   Plusieurs corrections ont été essayées sans résultat : assouplir la
+   boucle (gain_mu 0.175->0.3, omega_relative_limit 0.005->0.02), écarter
+   une hypothèse de contention CPU (le GMSK seul, sans les deux autres
+   démodulateurs en parallèle, échouait de la même façon), ajouter un
+   étage AGC, essayer le démodulateur FSK de gr-satellites à la place
+   (amélioration partielle seulement, pas de résolution complète).
+
+   Diagnostic retenu : la boucle Mueller & Muller est conçue pour suivre
+   un DECALAGE D'HORLOGE REEL entre émetteur et récepteur. Or, dans ce
+   simulateur, l'émetteur et le récepteur sont deux processus GNU Radio
+   qui partagent exactement la même fréquence d'échantillonnage logicielle
+   (samp_rate) -- il n'existe donc AUCUNE dérive réelle à corriger. La
+   boucle de poursuite n'apportait ici aucun bénéfice, et le bruit pouvait
+   la faire décrocher sans qu'elle ne se resynchronise jamais.
+
+   La chaîne "à période fixe" décrite ci-dessus (quadrature demod + moyenne
+   glissante + échantillonnage à phase fixe, sans aucune poursuite) a
+   résolu le problème : c'est exactement le même principe que le moteur de
+   simulation Python de l'interface web (webapp/backend/dsp/modulation.py),
+   qui n'avait jamais présenté cette anomalie.
+
+   Sortie du slicer injectée dans le sélecteur, entrée 1.
+
+
+5) La voie AFSK -- satellites_fsk_demodulator_0
+   -----------------------------------------------
+   Toujours du module gr-satellites, mais le démodulateur FSK générique
+   (pas le démodulateur "AFSK" spécifique, qui suppose des tons audio sur
+   porteuse FM -- non utilisé ici puisque l'émission n'est pas construite
+   ainsi, voir Partie 1).
+
+   Paramètres : baudrate=9600, samp_rate=38400, iq=True, subaudio=False,
+   options="--deviation 12223".
+
+   Le paramètre --deviation DOIT correspondre à la déviation réellement
+   produite par digital_gfsk_mod à l'émission (voir calcul Partie 1, point
+   4) : 12223 Hz pour sensitivity=2.0. Si la sensitivity change côté
+   émission, cette valeur doit être recalculée.
+
+   En interne : démodulation FM (quadrature_demod_cf) + AGC + recouvrement
+   d'horloge par détecteur de Gardner. Sortie : symboles soft (float).
+
+   Sortie injectée (après binary_slicer_fb_1) dans le sélecteur, entrée 2.
+
+
+6) blocks_selector_0
+   -------------------
+   Paramètres : num_inputs=3, num_outputs=1, input_index=modulation_index,
+   type=byte. Même bloc et même piège de construction que côté émission
+   (voir Partie 1, point 5) : set_modulation_index() doit être appelé
+   après le démarrage du flowgraph.
+
+   Correspondance des entrées (confirmée dans le fichier .grc) :
+     entrée 0 <- digital_binary_slicer_fb_0 <- voie BPSK
+     entrée 1 <- digital_binary_slicer_fb_2 <- voie GMSK (période fixe)
+     entrée 2 <- digital_binary_slicer_fb_1 <- voie AFSK
+
+
+7) Les sorties
+   -------------
+   - blocks_file_sink_0 -> bits_demod.bin : bits démodulés (un bit par
+     octet, valeur 0x00 ou 0x01), c'est ce fichier qu'exploite ensuite le
+     script python/ax25_analyze.py pour retrouver les trames AX.25
+     (recherche du flag 0x7E, suppression du bit stuffing, vérification
+     du CRC, extraction destination/source/message).
+   - blocks_uchar_to_float_0 + qtgui_time_sink_x_1 : conversion pour
+     affichage du flux de bits démodulés dans l'interface GNU Radio
+     Companion.
+   - qtgui_freq_sink_x_0 / qtgui_time_sink_x_0 : spectre et signal
+     temporel du signal REÇU (avant démodulation), pour observation.
+
+
+================================================================================
+  PARTIE 3 -- COMMENT LES DEUX FLOWGRAPHS SE RELIENT
+================================================================================
+
+  emission.grc                         reception.grc
+  -------------                        -------------
+  modulation_index = X    ---fichier--> modulation_index = X  (a regler
+       |                  signal_        |                     manuellement
+       v                  emission.bin   v                     a la meme
+  signal_emission.bin  -------------->  blocks_file_source_0   valeur !)
+  bits_envoyes.bin  (reference BER)                |
+                                                     v
+                                         bits_demod.bin
+                                                     |
+                                                     v
+                                    python/ax25_analyze.py
+                                    (compare avec bits_envoyes.bin,
+                                     calcule le BER, decode les trames,
+                                     verifie le CRC)
+
+Point essentiel : le récepteur ne devine JAMAIS la modulation utilisée --
+il faut régler manuellement modulation_index à la même valeur des deux
+côtés. C'est aussi ce que fait automatiquement le script
+python/ax25_ber_snr.py lors d'une campagne de mesure : il pilote les deux
+flowgraphs en boucle, modulation par modulation, SNR par SNR.
+
+
+================================================================================
+  TABLEAU RECAPITULATIF DES PARAMETRES CLES
+================================================================================
+
+  Variable partagee     | Valeur      | Role
+  ----------------------|-------------|----------------------------------
+  symbol_rate            | 9600 bauds  | debit symbole AX.25
+  sps                     | 4           | echantillons par symbole
+  samp_rate               | 38400 Hz    | = symbol_rate * sps
+  modulation_index        | 0/1/2       | BPSK/GMSK/AFSK -- a synchroniser
+                          |             | manuellement entre les 2 flowgraphs
+
+  Emission                | Parametre               | Valeur
+  ------------------------|--------------------------|------------------
+  BPSK (Repeat)            | interpolation            | sps (4)
+  GMSK (gmsk_mod)           | bt                       | 0.35
+  AFSK (gfsk_mod)            | bt / sensitivity          | 0.35 / 2.0
+  Canal (channel_model)       | noise_voltage / freq_offset | curseurs am / doppler
+                              | taps                      | [1.0, fading_gain]
+
+  Reception               | Parametre               | Valeur
+  ------------------------|--------------------------|------------------
+  BPSK (satellites)         | f_offset / differential   | 0 / False
+  GMSK (periode fixe)         | quadrature gain / n moyenne | 1.0 / sps (4)
+  AFSK (satellites)          | deviation                 | 12223 Hz
+
+
+================================================================================
+FIN DU DOCUMENT
+================================================================================

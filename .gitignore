@@ -52,6 +52,14 @@ Thumbs.db
 .ipynb_checkpoints/
 *.ipynb
 
+# Fichiers de compilation LaTeX
+document/*.aux
+document/*.fdb_latexmk
+document/*.fls
+document/*.out
+document/*.toc
+document/*.synctex.gz
+
 # Fichiers de configuration personnels
 *.local
 *.user
